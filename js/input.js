@@ -3,7 +3,7 @@
 Hop.isTapKey = function (event) {
   if (event.code !== "Space" && event.code !== "Enter" && event.code !== "NumpadEnter") return false;
   const tag = event.target?.tagName;
-  return !(tag === "BUTTON" || tag === "A" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || event.target?.isContentEditable);
+  return !(tag === "BUTTON" || tag === "A" || tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "SUMMARY" || event.target?.isContentEditable);
 };
 Hop.bindInput = function (game, ui) {
   document.getElementById("stage").addEventListener("pointerdown", event => {

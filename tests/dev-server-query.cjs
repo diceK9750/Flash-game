@@ -68,6 +68,19 @@ for (const [file, type] of [
 assert.deepEqual(request(base + '?').body, request(base).body);
 assert(request(base + 'qa.html?nonce=1').body.toString().includes('<script>'));
 
+// The preview should load the same reviewed voices that the game tries to decode.
+const registry = JSON.parse(request(base + 'assets/audio/voices/voice-registry.json').body);
+for (const [id, entry] of Object.entries(registry.assets)) {
+  const audio = request(base + entry.file);
+  if (entry.humanReviewed && entry.authenticityStatus === 'reviewed' && entry.connectionStatus === 'connected') {
+    assert.equal(audio.status, 200, id + ' available in preview');
+    assert.equal(audio.headers['content-type'], 'audio/mpeg');
+    assert(audio.body.length > 0, id + ' nonempty response');
+  } else {
+    assert.equal(audio.status, 404, id + ' outside preview allowlist');
+  }
+}
+
 for (const url of [
   '/', '/NANACACRASH', '/NANACACRASHOTHER/index.html?debug=boost',
   base + 'missing.js?x=1', base + 'picture/private.png?x=1',

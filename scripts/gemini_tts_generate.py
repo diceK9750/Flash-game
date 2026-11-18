@@ -19,6 +19,7 @@ import argparse
 import subprocess
 import urllib.request
 import urllib.error
+from pathlib import Path
 
 API_URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 DEFAULT_MODEL = "gemini-3.8-flash-lite-tts"
@@ -94,7 +95,8 @@ def main():
         print("Please export GEMINI_API_KEY='your-key' before running this script.", file=sys.stderr)
         sys.exit(1)
 
-    manifest_path = os.path.join(os.path.dirname(__file__), "../assets/audio/voices/manifest.json")
+    repo_root = Path(__file__).resolve().parents[1]
+    manifest_path = repo_root / "assets/audio/voices/manifest.json"
     manifest = load_manifest(manifest_path)
 
     keys_filter = set(args.keys.split(",")) if args.keys else None
@@ -110,10 +112,12 @@ def main():
             print(f"  [DRY-RUN] Would request TTS with voice={item['gemini_voice']}, style={item['style']}")
             continue
 
+        wav_path = (repo_root / item["wav_path"]).resolve()
+        mp3_path = (repo_root / item["mp3_path"]).resolve()
+        if any(manifest_path.parent in target.parents for target in (wav_path, mp3_path)):
+            sys.exit("Refusing to regenerate shipped voice assets.")
         try:
             audio_bytes = generate_tts_for_item(item, api_key, model=args.model)
-            wav_path = item["wav_path"]
-            mp3_path = item["mp3_path"]
             
             with open(wav_path, "wb") as f:
                 f.write(audio_bytes)

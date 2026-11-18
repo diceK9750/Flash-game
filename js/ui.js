@@ -314,6 +314,11 @@ Hop.UI = class {
     const metMerchantNow = g.state === s.RESULT && !g.debugUsed && (g.merchantStats.attempts > 0 || g.merchantStats.successes > 0);
     this.overlay.classList?.toggle?.("merchant-met", metMerchantNow);
     this.lastState = g.state;
+    const extra = document.getElementById("result-extra"), headline = document.getElementById("result-headline");
+    if (extra && headline) {
+      headline.textContent = g.state === s.RESULT ? Hop.UI.resultHeadline(g) : "";
+      extra.hidden = !headline.textContent;
+    }
     document.getElementById("result-highlights").textContent = g.state === s.RESULT ? "今回のハイライト：" + Hop.UI.highlights(g).join(" · ") : "";
     const helpedEl = document.getElementById("result-helped");
     const endEl = document.getElementById("result-end");
@@ -321,9 +326,15 @@ Hop.UI = class {
     if (helpedEl) helpedEl.textContent = g.state === s.RESULT ? "効いたもの：" + (Hop.UI.helped(g).join(" · ") || "なし（通常接触のみ）") : "";
     this.overlay.hidden = g.state !== s.READY && g.state !== s.RESULT;
     document.getElementById("flight-tag").hidden = g.state !== s.FLYING;
-    document.getElementById("overlay-label").textContent = g.state === s.RESULT ? "FINAL DISTANCE / 最終飛距離" : "ONE LAUNCH. HOW FAR?";
+    const label = document.getElementById("overlay-label");
+    label.hidden = g.state !== s.RESULT;
+    if (!label.hidden) label.textContent = "FINAL DISTANCE / 最終飛距離";
     document.getElementById("overlay-title").textContent = g.state === s.RESULT ? `${g.finalDistance.toFixed(1)} m` : "勇者、空の旅へ！";
-    document.getElementById("overlay-detail").textContent = g.state === s.RESULT ? `${g.body.bounces} 回の地面接触 · 角度 ${g.angle.toFixed(1)}° · パワー ${Math.round(g.power * 100)}%` : "角度とパワーを決めて、飛距離に挑戦。";
+    const detail = document.getElementById("overlay-detail");
+    let detailText = "";
+    if (g.state === s.READY) detailText = "タップで角度、パワーの順に決めて発射。\n上昇中はタップで急降下、下降中は上昇。\nSPECIAL! が出たらタップで成功。";
+    if (g.state === s.RESULT) detailText = `${g.body.bounces} 回の地面接触 · 角度 ${g.angle.toFixed(1)}° · パワー ${Math.round(g.power * 100)}%`;
+    if (detail.textContent !== detailText) detail.textContent = detailText;
     // RESULT near-miss line: same table as the stamp (UI.nextRank). Tempo mode reveals it together with the stamp.
     const nextEl = document.getElementById("overlay-next");
     if (nextEl) {
@@ -463,6 +474,28 @@ Hop.UI = class {
     if (!e) return "";
     if (e.kind === "stopper") return `終了理由：${stopper}にぶつかって停止` + (e.miss ? "（SPECIAL MISS：タップが間に合わず）" : "");
     return "終了理由：地面を滑って停止（勢いが尽きた）";
+  }
+  // Pick one story from the completed run. Round both scores as on the result board before comparing them.
+  static resultHeadline(g) {
+    if (!Number.isFinite(g.finalDistance)) return "";
+    const meters = Number(g.finalDistance.toFixed(1));
+    const stoppedByCleric = g.endCause?.kind === "stopper";
+    if (stoppedByCleric && !g.debugUsed && g.best.distance > g.finalDistance) {
+      const gap = Number((Number(g.best.distance.toFixed(1)) - meters).toFixed(1));
+      if (gap > 0 && gap <= 10) return `僧侶、自己ベストまであと${gap}mの勇者を制止`;
+    }
+    if (g.merchantStats.revives > 0) return `勇者、街道で復活　旅は${meters}m地点まで`;
+    if (meters > 0 && g.body.bounces === 0 && !g.body.grounded && g.body.y > 0) return `勇者、地面に一度も触れず${meters}m`;
+    for (let i = g.history.length - 1; i >= 0; i--) {
+      const { type, label, partner } = g.history[i];
+      if (label !== `${type} SPECIAL`) continue;
+      const cast = Hop.CAST[type].name, move = Hop.CONFIG.specials[type].name;
+      return partner ? `${cast}と${Hop.CAST[partner].name}、街道で「${move}」を披露` : `${cast}の「${move}」が決まる`;
+    }
+    if (stoppedByCleric) return `僧侶、${meters}m地点で勇者に待った`;
+    if (!g.history.length) return `勇者、仲間に触れずひとりで${meters}m`;
+    if (g.endCause?.kind === "slide") return `勇者、街道を滑って${meters}m地点でひと休み`;
+    return `勇者の旅、${meters}m地点で幕`;
   }
   static nearMissHtml(nr) {
     return !nr ? "" : nr.next ? `ランク ${nr.rank} · あと <b>${nr.remaining}m</b> で ${nr.next}` : `最高ランク <b>${nr.rank}</b> 到達！`;

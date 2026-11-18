@@ -16,6 +16,10 @@ const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding
   assert(report.results.every(item => item.technicalStatus === 'PASS' && item.authenticity === 'UNVERIFIED'));
   const sourceManifest = JSON.parse(fs.readFileSync(path.join(root, 'assets/audio/voices/manifest.json'), 'utf8'));
   const registry = JSON.parse(fs.readFileSync(path.join(root, 'assets/audio/voices/voice-registry.json'), 'utf8'));
+  for (const item of sourceManifest) {
+    assert.equal(item.wav_path, `assets/audio/voices/original/${item.key}.wav`);
+    assert.equal(item.mp3_path, `assets/audio/voices/dist/${item.key}.mp3`);
+  }
   for (const id of ['special_bounce', 'special_dash', 'special_angle', 'special_merchant_a', 'combo_witch_call', 'combo_fighter_upper', 'combo_fighter_short']) {
     assert.equal(registry.assets[id], undefined, `${id} is not registered`);
     assert(!sourceManifest.some(item => item.key === id), `${id} is not in the manifest`);
@@ -32,7 +36,11 @@ const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding
     if (entry.connectionStatus === 'connected') { assert.equal(typeof entry.gameEvent, 'string'); assert(entry.gameEvent.length > 0); }
     else { assert.equal(entry.gameEvent, null); assert.equal(typeof entry.reason, 'string'); assert(entry.reason.length > 0); }
     // Per-entry review (registry "per-entry"): only the user-reviewed hero_launch/hero_stop may be playable.
-    if (REVIEWED.has(id)) { assert.equal(registry.authenticityStatus, 'per-entry'); assert.equal(entry.authenticityStatus, 'reviewed'); assert.equal(entry.humanReviewed, true); assert(entry.sourceProvenance.trim()); assert.equal(entry.review.reviewer, 'だいす@大豆'); }
+    if (REVIEWED.has(id)) {
+      assert.equal(entry.source.originalFile, `${id}.wav`, 'publish the original filename without its workstation directory');
+      assert.equal(entry.authenticityStatus, 'reviewed'); assert.equal(entry.humanReviewed, true);
+      assert(entry.sourceProvenance.trim()); assert.equal(entry.review.reviewer, 'だいす@大豆');
+    }
     else { assert.equal(entry.humanReviewed, false); assert.equal(entry.sourceProvenance, null); assert.notEqual(entry.authenticityStatus, 'reviewed'); }
   }
 }

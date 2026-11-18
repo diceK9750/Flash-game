@@ -24,8 +24,18 @@ const rng = seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
 function play(tempo, seed) {
   const g = new Game(rng(seed)); g.tempoEnabled = tempo; g.launchCutinEnabled = false;
   const ui = new UI(g, element('canvas'));
-  g.act(); ui.update(); g.angle = 40; g.act(); ui.update(); g.power = 0.9; g.act(); ui.update();
+  ui.update();
+  const detail = element('overlay-detail');
+  assert.match(detail.textContent, /急降下.*下降中.*上昇。\nSPECIAL!/, 'flight and SPECIAL inputs in READY');
+  assert.equal(element('overlay-label').hidden, true);
+  g.act(); ui.update();
+  assert.equal(detail.textContent, '', 'guide clears on the first tap');
+  g.angle = 40; g.act(); ui.update(); g.power = 0.9; g.act(); ui.update();
   for (let i = 0; i < 60 * 300 && g.state === S.FLYING; i++) { if (g.special) g.act(); g.update(1 / 60); ui.update(); }
+  assert.doesNotMatch(detail.textContent, /タップ/, 'guide stays out of the RESULT overlay');
+  assert.match(detail.textContent, /回の地面接触.*角度.*パワー/);
+  assert.equal(element('overlay-label').hidden, false);
+  assert.match(element('overlay-label').textContent, /FINAL DISTANCE/);
   assert.equal(g.state, S.RESULT); return { g, ui };
 }
 const sum = element('result-summary'), rec = element('record-status'), cmp = element('best-comparison'), ov = element('overlay');

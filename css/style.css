@@ -58,7 +58,7 @@ canvas { display: block; width: 100%; height: 100%; }
 [hidden] { display: none !important; }
 .eyebrow { color: #466941; font-size: clamp(10px, 1.2vw, 14px); letter-spacing: 2px; margin: 0 0 10px; }
 h1 { font-size: clamp(22px, 4vw, 48px); margin: 0; color: #244e43; }
-#overlay-detail { font-size: clamp(14px, 1.65vw, 19px); margin: 10px 0 20px; }
+#overlay-detail { font-size: clamp(14px, 1.65vw, 19px); margin: 10px 0 20px; white-space: pre-line; }
 .flight-tag { position: absolute; top: 5%; left: 4%; color: #305f66; letter-spacing: 3px; font-size: 12px; pointer-events: none; }
 .contact-tag { position: absolute; top: 15%; left: 0; right: 0; text-align: center; font-size: clamp(13px, 2vw, 25px); font-weight: 900; pointer-events: none; text-shadow: 0 1px 3px white, 0 -1px 3px white; }
 .special-panel { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; pointer-events: none; background: #fff5cfbb; }
@@ -87,6 +87,15 @@ small { color: #40594d; font-size: 14px; line-height: 1.6; }
 .history, .rules, .result-stats { font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
 .result-stats { padding: 18px; border: 1px solid #c7d5bd; background: #fffdf4; border-radius: 12px; }
 .result-stats p { margin: 7px 0; white-space: pre-line; }
+.aerial-status:has(> .result-extra:not([hidden])) { flex-wrap: wrap; }
+.result-extra {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px;
+  order: 2; flex: 0 0 100%; min-width: 0; margin: 4px 0 0; padding: 9px 10px; white-space: normal;
+  border-top: 3px double #786746; border-bottom: 1px solid #a89874; background: #fff9e8;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", serif;
+}
+.extra-masthead { padding: 2px 5px; border: 1px solid currentColor; color: #903b27; font-size: 14px; font-weight: 700; white-space: nowrap; }
+#result-headline { margin: 0; color: #302c23; font-size: clamp(16px, 2.2vw, 24px); line-height: 1.45; text-wrap: balance; overflow-wrap: anywhere; }
 .result-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 8px; }
 .result-grid div { border: 1px solid #dfe5ce; background: #f1f5e6; border-radius: 8px; padding: 10px; min-width: 0; }
 .result-grid span { display: block; font-size: 12px; color: #5b705f; }
@@ -123,6 +132,7 @@ small { color: #40594d; font-size: 14px; line-height: 1.6; }
 
   .eyebrow { margin-bottom: 4px; font-size: 10px; }
   #overlay-detail { margin: 5px 0 8px; font-size: 14px; }
+  #overlay-label[hidden] ~ #overlay-prompt { margin-block: 0; }
   .overlay-next { margin: -4px 0 8px; font-size: 13px; }
   .aim-display { width: 48%; padding: 6px; top: 5%; } .aim-just { min-width: 12px; } .aim-just::after { font-size: 10px; line-height: 13px; }
   .flight-tag { font-size: 10px; }
@@ -300,6 +310,9 @@ small { color: #40594d; font-size: 14px; line-height: 1.6; }
   .readouts strong { font-size: 13px; line-height: 14px; }
   #state { font-size: 12px; }
   .aerial-status { flex-wrap: wrap; gap: 2px 8px; font-size: 10px; line-height: 14px; margin: 0 0 1px; white-space: normal; }
+  .result-extra { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px; }
+  .extra-masthead { justify-self: start; line-height: 1.3; }
+  #result-headline { font-size: 16px; }
   #contact-status { flex: 1 1 100%; min-width: 0; }
   /* same compact AERIAL ↓ form as the phone row (cycle 06): the text stays for screen readers, a ↓ precedes the bar */
   .aerial-status .down-readout { gap: 4px; }
@@ -319,6 +332,7 @@ small { color: #40594d; font-size: 14px; line-height: 1.6; }
    desktop are not affected. */
 @media (orientation: landscape) and (max-height: 500px) and (max-aspect-ratio: 2149 / 1000) {
   main > .aerial-status, main > .special-state { order: 0; }
+  main > .aerial-status:has(> .result-extra:not([hidden])) { order: -2; }
   main > .readouts { order: 1; }
   main > header { order: 2; }
   main > footer, main > .final-line, main > .history, main > .result-stats, main > .rules { order: 3; }

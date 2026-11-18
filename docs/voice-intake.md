@@ -8,6 +8,8 @@
 
 ## 技術検査
 
+公開する `manifest.json` の `wav_path`・`mp3_path` はリポジトリルートからの相対パス、台帳の `source.originalFile` は元のファイル名だけを記録します。
+
 リポジトリルートで次を実行します。追加パッケージやAPIアクセスは不要です。
 
 ```sh
@@ -16,6 +18,8 @@ node tests/voice-acceptance.cjs
 node tests/voice.cjs
 node tests/release.cjs
 ```
+
+旧生成ツールが配信素材への書き込みをAPI呼び出し前に拒否することは、`python -I -B tests/voice-generation-guard.py` で検証できます。
 
 ツールはWAVのPCM形式、チャンネル、サンプルレート、長さ、ピーク/RMS、無音率、クリッピング、DCオフセットと、MP3のフレーム構造・長さを検査します。MP3のブラウザーデコードや聴感は検査しません。全ファイル検査がPASSでも結果の `authenticity` は `UNVERIFIED` のままです。単一ファイルを検査する場合は `node scripts/accept_voice_assets.cjs <file.wav|file.mp3>` を使います。
 

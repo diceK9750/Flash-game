@@ -23,7 +23,7 @@ model_reasoning_effort = "medium"
 
 開始時の未コミット変更は12ファイル。全追跡対象ファイルのコピー、SHA-256一覧、HEADの識別子、HEADとの差分を以下のローカル一時フォルダに保存した。
 
-`C:\Users\dicek\AppData\Local\Temp\nanacacrash-astra-20260921-045826`
+`%LOCALAPPDATA%\Temp\nanacacrash-astra-20260921-045826`
 
 このバックアップは一時フォルダにあるため長期保管用ではない。既存ファイルは今回の移行で編集しない。
 

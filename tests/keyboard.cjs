@@ -19,6 +19,11 @@ function boot(seed) {
   return { H, g, ui, key, tap, prevented: () => prevented };
 }
 { const b = boot(1); assert.equal(b.g.state, 'READY');
+  for (const code of ['Space', 'Enter']) {
+    b.key(code, { target: { tagName: 'SUMMARY' } });
+    assert.equal(b.g.state, 'READY', code + ' on the rules summary must not start the game');
+    assert.equal(b.prevented(), 0, code + ' must allow the native disclosure to toggle');
+  }
   b.key('Space'); assert.equal(b.g.state, 'AIM_ANGLE', 'Space = tap'); assert.equal(b.prevented(), 1, 'no page scroll');
   b.key('Space', { repeat: true }); assert.equal(b.g.state, 'AIM_ANGLE', 'repeat ignored');
   b.key('Enter', { ctrlKey: true }); assert.equal(b.g.state, 'AIM_ANGLE', 'modifier ignored');
