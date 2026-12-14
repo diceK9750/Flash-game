@@ -253,6 +253,12 @@ Hop.Audio = {
       if (type === "tone") {
         source = ctx.createOscillator(); source.type = a;
         source.frequency.setValueAtTime(b, start);
+        // Spring back during the squash, then let the note fall away.
+        // Keep the same oscillator, endpoints, envelope and event budget.
+        if (a === "sine" && b > c && (kind === "LAND_SOFT" || kind === "LAND_HARD")) {
+          const bend = kind === "LAND_HARD" ? 1.39 : 1.17;
+          source.frequency.exponentialRampToValueAtTime(b * bend, start + duration * 0.19);
+        }
         if (c !== b) source.frequency.exponentialRampToValueAtTime(c, end);
         gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(peak, start + d);
         nodes = [source, gain];

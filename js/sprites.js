@@ -699,7 +699,7 @@ Hop.Sprites = {
     } catch (_) { return null; }
   },
   // Draw a CAST still with its feet at (x, feet); false -> caller draws the Canvas figure.
-  drawCast(ctx, id, x, feet, pose = 0, time = 0, reducedMotion = false) {
+  drawCast(ctx, id, x, feet, pose = 0, time = 0, reducedMotion = false, approach = 0) {
     const layer = this.castLayer(id, pose);
     if (!layer) return false;
     // The optional jester loop replaces only the unused roadside idle. The original remains the
@@ -715,6 +715,14 @@ Hop.Sprites = {
     const d = back?.data, base = layer.asset;
     const showBack = backDef && backDef.enabled !== false && !pose && !reducedMotion && time > 0 &&
         base.image?.complete && base.image.naturalWidth && base.data?.pivot && back?.ready && d?.frameWidth === 288 && d?.frameHeight === 288 && d.pivot?.x === 144 && d.pivot?.y === 264;
+    if (!pose && !reducedMotion && ctx.canvas?.ownerDocument && Hop.Comedy?.actor) {
+      ctx.save();
+      try {
+        ctx.translate(x,0);
+        if (layer.flip) ctx.scale(-1,1);
+        if (Hop.Comedy.actor(ctx,this,id,layer,showBack ? back : null,feet,time,approach)) return true;
+      } finally { ctx.restore(); }
+    }
     const composed = showBack ? this.castComposite(id, base, back, time) : null;
     const drawAt = px => (composed && this.draw(ctx, composed, 0, px, feet, layer.scale)) || this.draw(ctx, base, 0, px, feet, layer.scale);
     if (!layer.flip) return drawAt(x);

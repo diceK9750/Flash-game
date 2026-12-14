@@ -333,6 +333,11 @@ Hop.UI = class {
     if (extra && headline) {
       headline.textContent = g.state === s.RESULT ? Hop.UI.resultHeadline(g) : "";
       extra.hidden = !headline.textContent;
+      const quote = document.getElementById("result-quote");
+      if (quote) {
+        const line = extra.hidden ? "" : Hop.UI.heroQuote(g);
+        if (quote.textContent !== line) quote.textContent = line;
+      }
     }
     document.getElementById("result-highlights").textContent = g.state === s.RESULT ? "今回のハイライト：" + Hop.UI.highlights(g).join(" · ") : "";
     const helpedEl = document.getElementById("result-helped");
@@ -491,6 +496,19 @@ Hop.UI = class {
     return "終了理由：地面を滑って停止（勢いが尽きた）";
   }
   // Pick one story from the completed run. Round both scores as on the result board before comparing them.
+  // Keep the newspaper factual. The punch line is the hero's comment,
+  // selected from this flight, with no RNG or additional save state.
+  static heroQuote(g) {
+    const say = line => "勇者「" + line + "」";
+    if (g.merchantStats.revives > 0) return say("生き返ったら、また空だった。");
+    if (g.endCause?.kind === "stopper") return say("お祈りの効き目、強すぎません？");
+    if (g.history.some(h => h.partner && h.label === h.type + " SPECIAL")) return say("二人の息はぴったり。僕だけ息切れ。");
+    if (g.body.bounces >= 4) return say("地面とはもう顔なじみです。");
+    if (g.finalDistance >= 1000) return say("帰りの切符、あります？");
+    if (!g.history.length) return say("誰か受け止めてくれてもよくない？");
+    if (g.endCause?.kind === "slide") return say("ブレーキはズボンに任せました。");
+    return say("次こそ着地も決めます。たぶん。");
+  }
   static resultHeadline(g) {
     if (!Number.isFinite(g.finalDistance)) return "";
     const meters = Number(g.finalDistance.toFixed(1));

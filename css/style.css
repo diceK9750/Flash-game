@@ -391,6 +391,25 @@ main[data-phase=RESULT] .history { display: block; font-size: 13px; color: var(-
 .result-stats { background: #fff9e8; border-color: #dbbd80; }
 .result-grid .result-primary { background: #ffefb6; border-color: #dbab4e; box-shadow: none; }
 .result-grid .result-primary strong { color: #854416; }
+/* Newspaper kicker and a single press of the RETRY stamp. */
+.extra-story { min-width: 0; white-space: normal; }
+#result-quote { margin: .14em 0 0; line-height: 1.38; font-size: clamp(13px,1.4vw,17px); color: #7a291a; text-wrap: pretty; }
+main[data-phase=RESULT] #overlay-prompt { border-bottom-color: #49240c; transform: rotate(-1deg); }
+@media (prefers-reduced-motion: no-preference) {
+  main[data-phase=RESULT] .extra-masthead { animation: news-stamp .33s ease-out both; }
+  main[data-phase=RESULT] #overlay-prompt { animation: retry-nudge .56s .68s ease-out both; }
+}
+@keyframes news-stamp {
+  from { transform: rotate(-12deg) scale(1.15); opacity: .15; }
+  55% { transform: rotate(-2deg) scale(.92); }
+  to { transform: rotate(-3deg); opacity: 1; }
+}
+@keyframes retry-nudge {
+  0%,100% { transform: rotate(-1deg); }
+  38% { transform: translateY(-.32em) rotate(1deg); }
+  65% { transform: translateY(.05em) rotate(-2deg); }
+}
+
 @media (max-width: 850px) {
   .quick-guide li { gap: 6px; }
   .quick-guide span { max-width: 14em; }
