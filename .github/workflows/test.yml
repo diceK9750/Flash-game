@@ -3,22 +3,73 @@ name: Game regression tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+# Serialize main from checkout through deployment, including manual runs.
+concurrency:
+  group: pages-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   regression:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 'lts/*'
+          package-manager-cache: false
       # release discovers every tests/*.cjs suite. CommonJS caching runs shared
       # prerequisites only once, then the release-specific checks run last.
       - name: Run all regression suites and final release checks
         run: node tests/release.cjs
+      - name: Verify protection against voice regeneration
+        run: python3 -I -B tests/voice-generation-guard.py
+      - name: Assemble a fresh site from the tested checkout
+        id: package
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          changes=$(git status --porcelain --ignored)
+          test -z "$changes"
+          node scripts/build-pages.cjs "$RUNNER_TEMP/pages"
+      - name: Reject a stale main commit, including reruns
+        if: steps.package.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$tip" = "$GITHUB_SHA"
+      - name: Upload only the assembled site
+        if: steps.package.outcome == 'success'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: github-pages-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pages
+          include-hidden-files: true # The allowlist includes .nojekyll.
+
+  deploy:
+    needs: regression
+    if: needs.regression.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          # Never reuse an artifact from a previous attempt. Rerun all jobs.
+          artifact_name: github-pages-${{ github.sha }}-${{ github.run_attempt }}
