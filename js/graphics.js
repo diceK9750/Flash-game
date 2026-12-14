@@ -14,6 +14,225 @@ Hop.CAST = Object.freeze({
   STOPPER: { name: "僧侶", gender: "女", color: "#1f44a8", shape: "cleric", effect: "ここでひと休み！", asset: null },
   SPECIAL_ONLY: { name: "商人", gender: "女", color: "#a3369a", shape: "merchant", effect: "とっておきの品！", asset: null, spawn: false }
 });
+// The panorama is painted once at game resolution. Keep the warm, darkest values
+// below the characters' feet and let the cool distant silhouettes fade into haze.
+Hop.Landscape = {
+  create(doc) {
+    const layers = [];
+    let ctx, seed = 73;
+    // A local seed keeps the terrain stable across reloads without touching gameplay RNG.
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+    const oval = (x, y, w, h, color) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2); ctx.fill();
+    };
+    const poly = (color, ...points) => Hop.Graphics.polygon(ctx, points, color);
+    const line = (color, width, ...points) => Hop.Graphics.line(ctx, points, color, width);
+    const gradient = (y0, y1, ...colors) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color)); return g;
+    };
+    const strip = (width, top, bottom, speed, rise, paint, wind = 0) => {
+      const canvas = doc.createElement("canvas");
+      canvas.width = width + 1; canvas.height = bottom - top;
+      ctx = canvas.getContext("2d"); ctx.translate(0, -top);
+      paint(width);
+      // Duplicate the first column so subpixel scrolling cannot expose a seam.
+      ctx.drawImage(canvas, 0, 0, 1, canvas.height, width, top, 1, canvas.height);
+      layers.push({ canvas, width, top, speed, rise, wind });
+    };
+    strip(1344, -32, 752, 0, 0, w => {
+      rect(0, -32, w, 784, gradient(0, 540, "#389ddd", "#7ddbf7", "#d4f7f6", "#fff8d1"));
+      const glow = ctx.createRadialGradient(1096, 129, 36, 1096, 129, 317);
+      glow.addColorStop(0, "#fffcd9"); glow.addColorStop(0.25, "#fffbd7a8"); glow.addColorStop(1, "#fffcdc00");
+      rect(750, -32, 594, 480, glow);
+      for (const x of [220, 492, 651, 924, 1180]) poly("#fffdea23", [1096, 129], [x, 540], [x + 94, 540]);
+      oval(1096, 129, 44, 44, "#fffef0");
+      for (let i = 0; i < 19; i++) {
+        const x = random() * w, y = 40 + random() * 260;
+        poly("#ffffff32", [x - 106, y + 18], [x + 53, y - 10], [x, y + 3]);
+      }
+    });
+    strip(1820, 40, 402, 0.045, 0.064, () => {
+      const cloud = (x, y, s) => {
+        ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+        const bank = [[-98, -8, 26], [-65, -15, 37], [-38, -38, 23], [-9, -30, 56], [36, -20, 37], [73, -12, 30], [104, -6, 15]];
+        for (const [u, v, r] of bank) oval(u, v, r, r, "#fffef4");
+        const shade = gradient(-44, 27, "#edfefd", "#ceeffd", "#e9ffff");
+        for (const [u, v, r] of bank) oval(u - 5, v + 9, r, r * 0.76, shade);
+        oval(-6, 10, 151, 12, shade);
+        oval(-72, 0, 108, 5, "#efffff"); oval(86, 30, 68, 3, "#f5ffff");
+        oval(17, -21, 36, 19, "#fffef4"); oval(55, -10, 36, 10, "#fffef4");
+        ctx.restore();
+      };
+      cloud(187, 187, 1); cloud(461, 122, 0.47); cloud(770, 258, 0.76); cloud(1240, 213, 1.17);
+      cloud(310, 346, 1.63); cloud(961, 356, 1.19); cloud(1580, 152, 0.94); cloud(1570, 318, 1.26);
+      for (const [x, y, r] of [[359, 212, 7], [381, 195, 11], [414, 200, 6], [1470, 207, 8]]) {
+        line("#568aba", 2, [x - r, y - 4], [x - 2, y - 2], [x, y + 1], [x + 3, y - 3], [x + r, y - 6]);
+      }
+    }, 7);
+    strip(1820, 190, 586, 0.105, 0.24, w => {
+      const mountain = (x, y, s) => {
+        ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+        const face = gradient(0, 220, "#85b3d8", "#94cde5", "#ccece4");
+        poly(face, [-246, 210], [-156, 129], [-129, 113], [-87, 63], [-68, 71], [-27, 18], [-19, 21],
+          [0, 0], [48, 61], [60, 53], [102, 109], [119, 100], [235, 210]);
+        poly("#c2e6ed", [0, 0], [48, 61], [60, 53], [102, 109], [119, 100], [182, 161], [100, 121],
+          [63, 77], [71, 113], [27, 63], [29, 91], [8, 68], [-18, 113], [4, 41], [-12, 49]);
+        poly("#f4ffff", [-47, 52], [-27, 18], [-19, 21], [0, 0], [48, 61], [26, 44], [27, 52],
+          [5, 26], [1, 45], [-7, 34], [-19, 57], [-25, 41]);
+        poly("#deeff8", [-110, 96], [-87, 63], [-68, 71], [-82, 74], [-89, 86], [-94, 81]);
+        ctx.restore();
+      };
+      for (const [x, y, s] of [[-26, 320, 1], [406, 289, 1], [782, 278, 1.2], [1172, 297, 1.05],
+        [1470, 240, 1.33], [1794, 320, 1], [198, 225, 1.34], [612, 336, 1], [1257, 360, 0.75]]) mountain(x, y, s);
+      rect(0, 340, w, 246, gradient(340, 460, "#e6fffa00", "#d6f6f1"));
+      poly(gradient(315, 482, "#68b5cd", "#b5e2d4"), [0, 372], [65, 346], [208, 424], [378, 353], [476, 390],
+        [524, 375], [727, 441], [922, 365], [1107, 433], [1312, 323], [1458, 398], [1620, 357], [1708, 404], [w, 372], [w, 586], [0, 586]);
+    });
+    strip(1720, 208, 636, 0.19, 0.315, w => {
+      const trees = (x, y, h) => {
+        oval(x, y - h / 2, h * 0.18, h / 2, "#62aa9b");
+        oval(x + 2, y - h * 0.6, h * 0.11, h * 0.37, "#86c594");
+      };
+      const tower = (x, y, r, h, flag) => {
+        rect(x - r, y, 2 * r, h, "#fff5d7"); rect(x - r, y, r * 0.92, h, "#aacbd5");
+        rect(x - r - 2, y, 2 * r + 4, 5, "#849fb9");
+        const tip = y - 2.7 * r;
+        poly("#6387b5", [x - r - 4, y], [x, tip], [x + r + 4, y]);
+        poly("#82c5da", [x - 1, y], [x, tip], [x + r + 4, y]);
+        for (let i = 12; i < h - 7; i += 19) {
+          for (const dx of [-6, 4]) rect(x + dx, y + i, 3, 7, "#749abb");
+        }
+        if (flag) {
+          rect(x - 1, tip - 17, 2, 19, "#8f979e");
+          poly("#e46e66", [x, tip - 18], [x + 17, tip - 16], [x + 28, tip - 20], [x + 21, tip - 13], [x + 25, tip - 9], [x, tip - 8]);
+        }
+      };
+      tower(1058, 298, 17, 102, true); tower(1091, 323, 13, 77, false);
+      tower(1021, 337, 14, 67, false); tower(1118, 345, 11, 59, true);
+      rect(988, 364, 141, 47, "#fff1cc"); rect(988, 364, 141, 5, "#aac2cb");
+      for (let x = 998; x < 1129; x += 11) rect(x, 358, 6, 7, "#fff1cc");
+      tower(1053, 349, 12, 52, false); tower(986, 354, 11, 52, true);
+      // A stone causeway leads up to the castle's bluff.
+      rect(738, 417, 239, 6, "#81acae");
+      for (let x = 738; x < 975; x += 35) {
+        ctx.beginPath(); ctx.arc(x + 17.5, 437, 17.5, Math.PI, 2 * Math.PI);
+        ctx.strokeStyle = "#81acae"; ctx.lineWidth = 6; ctx.stroke();
+        rect(x - 3, 436, 6, 34, "#81acae");
+      }
+      poly("#77b2a8", [850, 471], [939, 431], [964, 395], [1137, 391], [1190, 433], [1300, 491]);
+      poly("#a0c59f", [1006, 460], [1051, 396], [1137, 393], [1186, 427]);
+      for (let i = 0; i < 65; i++) {
+        const x = 26 + random() * (w - 52);
+        trees(x, 445 + 13 * Math.cos(x / 83), 12 + random() * 33);
+      }
+      for (const center of [143, 381, 685, 1194, 1512]) {
+        for (let i = 0; i < 12; i++) {
+          const x = center + 124 * random() - 62, y = 412 + i * 2 + random() * 8, r = 7 + 8 * random();
+          rect(x - r, y, 2 * r, 25, "#fff0ce"); rect(x - r, y, r, 25, "#bfccbf");
+          poly(i % 2 ? "#cf8b7b" : "#e8a574", [x - r - 3, y], [x, y - r], [x + r + 3, y]);
+          rect(x + 2, y + 3, 4, 6, "#8ca8a6");
+        }
+      }
+      poly("#fff1cc", [205, 390], [225, 390], [233, 440], [197, 440]);
+      poly("#db8b6b", [200, 391], [215, 372], [230, 391]);
+      ctx.save(); ctx.translate(215, 390); ctx.rotate(0.54);
+      for (let i = 0; i < 4; i++) {
+        rect(-1, -43, 2, 43, "#8ca9ae"); rect(1, -42, 8, 30, "#fff7dc"); ctx.rotate(Math.PI / 2);
+      }
+      ctx.restore(); oval(215, 390, 5, 5, "#a76d63");
+      for (let x = 0; x < w; x += 4) {
+        const y = 445 - 10 * Math.cos(x / w * Math.PI * 6);
+        oval(x, y, 10, 5 + random() * 12, "#75b794");
+      }
+      rect(0, 445, w, 191, gradient(445, 535, "#75b794", "#c3df8b"));
+    });
+    strip(1480, 406, 655, 0.425, 0.55, w => {
+      const hill = (color, y, ...curves) => {
+        ctx.beginPath(); ctx.moveTo(0, y);
+        for (const curve of curves) ctx.bezierCurveTo(...curve);
+        ctx.lineTo(w, 655); ctx.lineTo(0, 655); ctx.fillStyle = color; ctx.fill();
+      };
+      hill("#a7d673", 460, [290, 460, 414, 543, 796, 463], [1100, 400, 1210, 460, w, 460]);
+      hill("#d8ea83", 469, [331, 469, 428, 552, 831, 470], [1158, 403, 1222, 469, w, 469]);
+      hill("#83c47e", 501, [220, 501, 311, 427, 727, 488], [1081, 540, 1347, 501, w, 501]);
+      for (let x = 0; x < w; x += 5) {
+        const y = 509 - 18 * Math.sin(x / w * Math.PI * 4);
+        oval(x, y, 14, 6 + random() * 10, "#68b58b");
+        if (x % 120 < 20 && x > 20) treesAtHill(x, y, 25 + random() * 35);
+      }
+      function treesAtHill(x, y, h) {
+        oval(x, y - h / 2, 7, h / 2, "#58a781"); oval(x + 3, y - h / 2 - 3, 4, h / 2, "#8ac65e");
+      }
+      hill(gradient(488, 595, "#bfdf64", "#e1ef85", "#9acb59"), 502,
+        [172, 502, 308, 542, 742, 498], [998, 472, 1293, 502, w, 502]);
+      for (let i = 0; i < 305; i++) {
+        const x = random() * w, y = 526 + random() * 82;
+        oval(x, y, 1 + random() * 15, 0.5 + random() * 1.5, i % 3 ? "#91c7568c" : "#fff9a5");
+      }
+    });
+    strip(960, 554, 752, 1, 1, w => {
+      rect(0, 575, w, 20, gradient(575, 594, "#aed354", "#4b9a55"));
+      rect(0, 594, w, 101, gradient(594, 676, "#c78651", "#ffe09e", "#f2c97e", "#dc9e58"));
+      rect(0, 596, w, 4, "#aa6b45");
+      rect(0, 603, w, 4, "#f7ba75"); rect(0, 663, w, 3, "#f0bc74");
+      for (let i = 0; i < 84; i++) {
+        const x = random() * w, y = 610 + random() * 59, s = random() * 18 + 4;
+        poly(i % 2 ? "#ffecb493" : "#dc9c5766", [x - s, y], [x + 3, y - 3], [x + s, y], [x, y + 2]);
+      }
+      rect(0, 677, w, 75, gradient(677, 726, "#b7d84f", "#529e48", "#22735e"));
+      for (const far of [true, false]) {
+        const s = far ? 0.55 : 1;
+        const leaf = far ? ["#86c047", "#65a94c", "#cee961"] : ["#88c93a", "#468f45", "#bada41"];
+        for (let i = 0; i < 400; i++) {
+          const x = random() * w, y = far ? 579 + random() * 12 : 681 + random() * 52, h = (5 + random() * 14) * s;
+          poly(leaf[i % 3], [x - 9 * s, y - h], [x - 2 * s, y - 4 * s], [x + 4 * s, y - h - 3], [x + 3 * s, y - 5 * s],
+            [x + 12 * s, y - h * 0.7], [x + 5 * s, y], [x - 5 * s, y]);
+          if (i % 9 === 0) {
+            const color = i % 4 ? "#fffce3" : "#ff9a76";
+            for (let a = 0; a < 6; a++) oval(x + Math.cos(a * 1.047) * 3.5 * s, y - h + Math.sin(a * 1.047) * 3.5 * s, s * 2.7, s * 2.7, color);
+            oval(x, y - h, 2.5 * s, 2.5 * s, "#ffb628");
+          }
+        }
+      }
+      for (let i = 0; i < 21; i++) {
+        const x = 15 + random() * (w - 30), y = i % 3 ? 668 + random() * 11 : 603 + random() * 7;
+        const r = 4 + random() * 9;
+        oval(x - 3, y + 1, r * 1.25, 2, "#a4633d85");
+        poly("#b78b6c", [x - r, y], [x - r * 0.7, y - 5], [x + 2, y - 7], [x + r, y - 1], [x + r * 0.5, y + 2]);
+        poly("#ffe0a1", [x - r * 0.7, y - 5], [x + 2, y - 7], [x + r, y - 1], [x, y - 2]);
+      }
+    });
+    return layers;
+  },
+  draw(ctx, camX, camY, time, reduced) {
+    const c = Hop.CONFIG, ground = c.groundY + camY, doc = ctx.canvas?.ownerDocument;
+    ctx.save();
+    try {
+      if (doc && this.layers === undefined) this.layers = this.create(doc);
+      if (this.layers) {
+        ctx.imageSmoothingEnabled = true;
+        for (const layer of this.layers) {
+          const { canvas, width, top, speed, rise, wind } = layer, y = top + rise * camY;
+          if (y > c.height + 32) break;
+          if (speed === 0) { ctx.drawImage(canvas, -32, y); continue; }
+          const offset = reduced && speed < 1 ? 0 : (camX * speed + time * wind) % width;
+          for (let x = -offset - (offset < 32 ? width : 0); x < c.width + 32; x += width) ctx.drawImage(canvas, x, y);
+        }
+      }
+    } catch (_) { this.layers = null; }
+    if (!this.layers) {
+      // Canvas allocation can fail under memory pressure. No images or DOM required.
+      Hop.Graphics.circle(ctx, 1064, 129, 44, "#fff8cb");
+      for (let x = 0; x < c.width + 440; x += 440) Hop.Graphics.polygon(ctx, [[x - 260, ground], [x, ground - 185], [x + 260, ground]], "#8fcabc");
+      ctx.fillStyle = "#92c755"; ctx.fillRect(-32, ground - 29, c.width + 64, 200);
+      ctx.fillStyle = "#f7d089"; ctx.fillRect(-32, ground, c.width + 64, 83);
+    }
+    ctx.restore();
+  }
+};
+
 Hop.Graphics = {
   polygon(ctx, points, color) {
     ctx.fillStyle = color; ctx.beginPath();
@@ -164,7 +383,13 @@ Hop.Graphics = {
     if (!(age >= 0)) return false;
     return age < (reducedMotion ? c.specialCutinReducedDuration : c.specialCutinImpact + c.specialCutinWipe + c.specialCutinHold);
   },
-  // Early-Tales band insert (original) with decisive face close-up. Skill name at the edge.
+  // The face sheets have a dark blue backdrop. Carry that ink into a slashed panel
+  // and leave a single bright colour for the class and the double rule.
+  cutinLight: {
+    BOOST: "#ffb451", BOUNCE: "#b0f662", DASH: "#ff775b", BRAKE: "#ce96ff",
+    ANGLE: "#ff8fc9", GUARD: "#68eeff", STOPPER: "#ffdc73", SPECIAL_ONLY: "#ffe36f"
+  },
+  merchantCaption: { A: "仲間の加速を増幅", B: "光をためて復活", C: "空をひとっ飛び", D: "バウンドを強化" },
   specialCutin(ctx, g, visual) {
     const cut = g.specialCutin; if (!cut) return;
     const c = Hop.CONFIG, age = cut.total - cut.remaining + this.subStep(g, g.combo ? g.combo.rate || 1 : 1);
@@ -197,36 +422,97 @@ Hop.Graphics = {
     // cached layer. The exit fade stays live: its per-element alphas stack (plate + wash + face), a group alpha would not.
     const settled = reveal >= 1 && style.portraitPop === 1 && style.alpha >= 1;
     if (!(settled && this.specialCutinBandCached(ctx, cut, accent, bandW, bandH, style.alpha))) this.specialCutinBand(ctx, cut, accent, bandW, bandH, reveal, style.portraitPop, style.alpha);
-    ctx.restore(); // band transform + wipe
-    // Skill name rides the band's right end, over the edge of the face (slides in with the wipe).
-    const nameX = c.width * (c.specialCutinNameX - (1 - reveal) * c.specialCutinNameSlide) + (style.slide || 0) * c.width * 0.7;
-    const nameY = cy + bandH * c.specialCutinNameY;
-    ctx.save();
-    ctx.translate(nameX, nameY);
-    ctx.rotate(-tilt * 0.55);
-    ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 11;
-    ctx.strokeStyle = cut.strong ? "#4a3010" : "#141018";
-    ctx.fillStyle = cut.strong ? "#ffe9a8" : "#fff6ee";
-    ctx.font = `bold ${c.specialCutinNameSize}px system-ui`;
-    // Long names shrink to fit between the settled anchor and the right edge (font size only).
+    // Keep the text on the ink panel, out of both the HUD and the eyes.
+    // The merchant's name is drawn once by merchantFlourish, above the coins.
+    const light = this.cutinLight[cut.castId] || "#fff6be";
     const nameMaxW = c.width * (1 - c.specialCutinNameX - c.specialCutinNameMargin);
-    const nameW = ctx.measureText?.(cut.name)?.width || 0;
-    if (nameW > nameMaxW) ctx.font = `bold ${Math.floor(c.specialCutinNameSize * nameMaxW / nameW)}px system-ui`;
-    ctx.strokeText(cut.name, 0, 0); ctx.fillText(cut.name, 0, 0);
+    const enter = this.smoother((reveal - 0.67) / 0.33);
+    ctx.translate(c.width * (c.specialCutinNameX - 0.5 + (1 - enter) * c.specialCutinNameSlide) + nameMaxW / 2, 0);
+    ctx.globalAlpha = style.alpha * enter;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.font = "italic 900 32px system-ui"; ctx.fillStyle = light;
+    const partner = g.combo && !g.combo.solo && Hop.CAST[Hop.CONFIG.specials[cut.type]?.partner];
+    const tag = cut.merchantType ? `商人   /   TYPE ${cut.merchantType}` : partner ? `${cut.castName} × ${partner.name}` : `${cut.castName}   /   SPECIAL`;
+    ctx.fillText(tag, 0, -74);
+    if (cut.merchantType) {
+      ctx.font = "bold 31px system-ui"; ctx.fillStyle = "#fff5bb";
+      ctx.fillText(this.merchantCaption[cut.merchantType] || "", 0, bandH * c.specialCutinNameY);
+    } else {
+      let size = c.specialCutinNameSize + 12;
+      ctx.font = `900 ${size}px system-ui`;
+      const nameW = ctx.measureText?.(cut.name)?.width || 0;
+      if (nameW > nameMaxW) { size = Math.floor(size * nameMaxW / nameW); ctx.font = `900 ${size}px system-ui`; }
+      ctx.lineWidth = 11; ctx.strokeStyle = "#100e24";
+      ctx.strokeText(cut.name, 0, 6);
+      ctx.fillStyle = cut.strong ? "#ffefad" : "#fffdf4";
+      ctx.fillText(cut.name, 0, 6);
+    }
+    ctx.restore(); // band transform + wipe
     ctx.restore();
-    // Cast / SPECIAL — subdued, above band
-    ctx.globalAlpha = style.alpha * 0.85;
-    ctx.textAlign = "left";
-    ctx.font = "bold 18px system-ui";
-    ctx.fillStyle = "#efe8f6";
-    const tag = cut.merchantType ? `MERCHANT · Type ${cut.merchantType}` : `${cut.castName}`;
-    ctx.fillText(tag, c.width * 0.06, cy - bandH * 0.5 - 22);
-    ctx.font = "bold 14px system-ui";
-    ctx.fillStyle = accent;
-    ctx.fillText(cut.merchantType ? "MERCHANT SPECIAL" : "SPECIAL", c.width * 0.06, cy - bandH * 0.5 - 4);
+  },
+  // Item illustrations live inside the cached band. The octagonal
+  // medallion occupies only the far left, clear of the merchant's expression.
+  merchantItem(ctx, type) {
+    ctx.save(); ctx.translate(-478, 0);
+    const gold = "#ffd363", ink = "#1d153a", white = "#fff9dc";
+    const paint = (p, color) => this.polygon(ctx, p, color);
+    const gem = (x, y, w, h, color) => paint([[x, y - h], [x + w, y], [x, y + h], [x - w, y]], color);
+    for (const [r, col] of [[109, ink], [102, gold], [96, "#612754"], [86, "#341f49"]]) {
+      const s = r * 0.44;
+      paint([[-r, -s], [-s, -r], [s, -r], [r, -s], [r, s], [s, r], [-s, r], [-r, s]], col);
+    }
+    if (type === "A") {
+      ctx.rotate(0.25);
+      paint([[-16, -73], [16, -73], [12, -46], [-12, -46]], "#cb8243");
+      paint([[-24, -58], [24, -58], [24, -41], [18, -41], [18, -23], [49, 2], [49, 38], [26, 62], [-26, 62], [-49, 38], [-49, 2], [-18, -23], [-18, -41], [-24, -41]], white);
+      paint([[-41, 7], [-11, 2], [41, -1], [41, 34], [21, 54], [-21, 54], [-41, 34]], "#fa305e");
+      this.line(ctx, [[-28, 16], [-28, 30], [-19, 39]], "#ffacc8", 8);
+      gem(11, 23, 8, 16, white); gem(-47, -34, 10, 16, gold);
+    } else if (type === "B") {
+      ctx.rotate(-0.18);
+      this.line(ctx, [[-27, -39], [0, -72], [27, -39]], gold, 7);
+      paint([[-44, -38], [-26, -53], [26, -53], [44, -38], [44, 63], [-44, 63]], gold);
+      paint([[-34, -34], [-21, -44], [21, -44], [34, -34], [34, 53], [-34, 53]], "#1466bb");
+      gem(0, 10, 28, 36, "#31daff"); gem(0, 10, 15, 30, white);
+      this.line(ctx, [[-17, -41], [17, -41]], "#ff5361", 11);
+      gem(-53, -20, 9, 16, white); gem(54, 30, 7, 12, gold);
+    } else if (type === "C") {
+      for (let j = 0; j < 4; j++) this.line(ctx, [[-60 + 10 * j, 8 + 13 * j], [-74 + 10 * j, 17 + 13 * j]], gold, 6);
+      paint([[-76, -1], [-35, -30], [26, -30], [58, -54], [85, 1], [54, 24], [-3, 24], [-40, 52]], gold);
+      paint([[-63, 2], [-32, -21], [29, -21], [55, -41], [74, -2], [50, 15], [-6, 15], [-37, 39]], "#eb386e");
+      gem(5, -3, 33, 15, white); gem(5, -3, 14, 8, "#8842bf");
+      this.line(ctx, [[-5, 42], [46, 36]], "#79fff1", 5);
+      this.line(ctx, [[7, 58], [30, 54]], "#79fff1", 4);
+    } else if (type === "D") {
+      ctx.rotate(-0.2);
+      paint([[-46, -53], [8, -53], [9, 1], [54, 12], [64, 40], [-46, 40]], "#37cf9a");
+      paint([[-52, -62], [15, -62], [15, -42], [-52, -42]], gold);
+      this.line(ctx, [[-43, 40], [63, 40]], gold, 12);
+      for (let j = 0; j < 3; j++) this.line(ctx, [[-20, -26 + 13 * j], [8, -26 + 13 * j]], white, 6);
+      paint([[-29, 6], [-75, -23], [-69, -3], [-60, 1], [-65, 2], [-51, 19], [-29, 23]], white);
+      this.line(ctx, [[-35, 60], [38, 60]], "#7df4ca", 6);
+    }
     ctx.restore();
+  },
+  cutinFrame(ctx, cut, hw, hh) {
+    const light = this.cutinLight[cut.castId] || "#fff6be";
+    const ink = cut.strong ? "#20204a" : "#13162c";
+    this.polygon(ctx, [[124, -hh], [hw, -hh], [hw, hh], [20, hh]], ink);
+    this.polygon(ctx, [[133, -hh], [144, -hh], [40, hh], [29, hh]], light);
+    this.polygon(ctx, [[-hw, -hh], [-456, -hh], [-554, hh], [-hw, hh]], ink);
+    // Ink hatching, then the highlights. Nothing protrudes outside the band.
+    for (let i = 0; i < 8; i++) {
+      const y = -hh + 22 + i * 38;
+      this.polygon(ctx, [[hw, y], [hw, y + 16], [540 - (i % 3) * 55, y + 10]], "rgba(255,255,255,0.13)");
+      this.polygon(ctx, [[-hw, y], [-hw, y + 24], [-395 - (i % 3) * 56, y + 16]], "rgba(255,255,255,0.32)");
+    }
+    for (const dir of [-1, 1]) {
+      this.polygon(ctx, [[-hw, dir * hh], [hw, dir * hh], [hw, dir * (hh - 12)], [-hw, dir * (hh - 12)]], ink);
+      this.line(ctx, [[-hw, dir * (hh - 12)], [hw, dir * (hh - 12)]], light, 4);
+      const y = dir < 0 ? -110 : 60;
+      this.polygon(ctx, [[145, y], [610, y - 3], [560, y + 5], [200, y + 5]], light);
+    }
+    if (cut.merchantType) this.merchantItem(ctx, cut.merchantType);
   },
   // SPECIAL cut-in band (plate, duotone wash, face close-up, soft wash, rim) in band space (origin = band centre, tilt
   // applied by the caller), revealed left -> right to `reveal`, portrait scale x pop, layer alpha a.
@@ -279,10 +565,12 @@ Hop.Graphics = {
       }
       if (!drawn) { portraitFailed = !!(face?.asset?.ready || fall?.asset?.ready); this.character(ctx, cut.castId, 0, hh * 0.35, 1.6 * pop); }
       // Soft plate wash (keep face readable)
-      ctx.globalAlpha = a * (cut.strong ? 0.12 : 0.14);
+      ctx.globalAlpha = a * 0.045;
       ctx.fillStyle = cut.strong ? "#ffe9a0" : accent;
       ctx.fillRect(-hw - skew, -hh, bandW + skew * 2, bandH + 4);
     }
+    ctx.globalAlpha = a;
+    this.cutinFrame(ctx, cut, hw, hh);
     ctx.restore();
     // Thin rim
     ctx.globalAlpha = a;
@@ -314,7 +602,7 @@ Hop.Graphics = {
     if (!(alpha > 0)) return true;
     const face = Hop.Sprites?.cutinFaceLayer?.(cut.castId), fall = Hop.Sprites?.castLayer?.(cut.castId, 0);
     const imageState = a => [!!a?.ready, !!a?.image?.complete, a?.image?.naturalWidth || 0, a?.image?.naturalHeight || 0];
-    const key = [cut.castId, !!cut.strong, accent, bandW, bandH, m.a, m.b, m.c, m.d, ...imageState(face?.asset), ...imageState(fall?.asset)].join("|");
+    const key = [cut.castId, cut.merchantType, !!cut.strong, accent, bandW, bandH, m.a, m.b, m.c, m.d, ...imageState(face?.asset), ...imageState(fall?.asset)].join("|");
     // Keep a fallback for this cut-in after a transient draw failure, but retry on
     // the next cut-in or as soon as the source image's identity or readiness changes.
     if (L.key !== key || (L.failedCut && L.failedCut !== cut) || L.faceAsset !== face?.asset || L.fallAsset !== fall?.asset || L.faceImage !== face?.asset?.image || L.fallImage !== fall?.asset?.image) {
@@ -367,7 +655,10 @@ Hop.Graphics = {
   merchantFlourish(ctx, g, visual) {
     if (!visual) return;
     const c = Hop.CONFIG, cut = g.specialCutin, now = g.realTime || 0, rm = !!visual.reducedMotion;
-    if (cut?.merchantType && visual.merchantFx?.cut !== cut) visual.merchantFx = { cut, at: now, type: cut.merchantType, name: cut.name };
+    if (cut?.merchantType && visual.merchantFx?.cut !== cut) {
+      const age = Math.max(0, cut.total - cut.remaining || 0);
+      visual.merchantFx = { cut, at: now - age, type: cut.merchantType, name: cut.name };
+    }
     const fx = visual.merchantFx; if (!fx) return;
     const T = c.merchantFlourishDuration, a = now - fx.at;
     if (g.state !== "FLYING" || !(a >= 0) || a >= T) { if (a >= T || g.state !== "FLYING") visual.merchantFx = null; return; }
@@ -398,12 +689,18 @@ Hop.Graphics = {
       // Gold ring shockwave at the start.
       if (a < 0.6) { ctx.globalAlpha = 0.7 * (1 - a / 0.6); ctx.strokeStyle = "#ffd447"; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(cx, cy, 60 + a * 900, 0, Math.PI * 2); ctx.stroke(); }
     }
-    // Big skill-name pop (above the cut-in band) from the end of the wipe.
+    // One name above the coins. As the band exits it moves to the upper
+    // third, leaving the playfield and the SUCCESS panel visible below.
     const na = a - (c.specialCutinImpact + c.specialCutinWipe);
     if (na >= 0 || rm) {
-      const sc = rm ? 1 : this.popScale(Math.max(0, na), false) * c.merchantNamePop;
-      this.tempoText(ctx, `✦ ${fx.name} ✦`, cx, c.height * 0.24, 70, "#ffd447", sc, fade, rm ? 0 : -0.04);
-      this.tempoText(ctx, `商人 Type ${fx.type} ・ とっておきの品！`, cx, c.height * 0.24 + 62, 30, "#fff6c0", rm ? 1 : Math.min(1, sc), fade);
+      const out = rm ? (a < c.specialCutinReducedDuration ? 0 : 1) : this.smoother((na - c.specialCutinHold) / 0.25);
+      const tilt = c.specialCutinBandTiltDeg * Math.PI / 180;
+      const dx = c.width * (c.specialCutinNameX - c.specialCutinNameMargin) * 0.5;
+      const x = cx + dx * Math.cos(tilt) * (1 - out);
+      const y = (cy - dx * Math.sin(tilt)) * (1 - out) + c.height * 0.22 * out;
+      const sc = rm ? 1 : Math.min(1.28, this.popScale(na, false) * c.merchantNamePop);
+      this.tempoText(ctx, fx.name, x, y, 64, "#ffdc58", sc, fade, -tilt * (1 - out));
+      if (out > 0) this.tempoText(ctx, this.merchantCaption[fx.type], cx, c.height * 0.22 + 60, 33, "#fff6c0", 1, fade * out);
     }
     ctx.restore();
   },
@@ -411,6 +708,56 @@ Hop.Graphics = {
   // ambient motion). Off by default so geometry tests keep the raw game camera; main.js turns it on.
   smooth: false,
   lastDisplay: null, // { heroX, heroY, camX, camY, rot } of the latest smooth frame (frame traces / tests)
+  // The title is a separate illustration, not a preview of object positions.
+  // Reuse the live truck, cape and flight cells (including their Canvas fallbacks).
+  titleTableau(ctx, time, reduced) {
+    const t = reduced ? 0 : time, lift = Math.sin(t * 2.5) * 10;
+    const paper = "#fffdf2", gold = "#ffdc48";
+    ctx.save();
+    // A paper-cut burst with a tapered wake that points from the cab to the hero.
+    this.polygon(ctx, [[273,578],[932,190],[1075,343],[312,626]], "#fff4abbb");
+    this.polygon(ctx, [[296,573],[941,247],[959,315],[300,607]], paper);
+    for (let i = 0; i < 7; i++) {
+      const x = 315 + i * 90, y = 570 - i * 41;
+      this.circle(ctx, x, y, 58 - i * 4, "#fffdf2ed");
+      this.circle(ctx, x + 40, y, 33 - i * 2, "#fffdf2ed");
+    }
+    this.spark(ctx, 323, 548, 138, "#f58322", -.16);
+    this.spark(ctx, 323, 548, 125, gold, -.16);
+    this.spark(ctx, 323, 548, 91, paper, .1);
+    this.footShadow(ctx, 166, 611, 154, 12);
+    for (let i = 0; i < 7; i++) {
+      const u = (i / 7 + t * .7) % 1;
+      this.circle(ctx, 100 - 135 * u, 596 - u * u * 80, 12 + u * 32, paper);
+    }
+    ctx.save();
+    ctx.translate(249, 610 + 2 * Math.sin(t * 14)); ctx.rotate(-.04); ctx.scale(1.74, 1.74);
+    if (this.truck(ctx, 0, 0) && !reduced) Hop.Sprites?.drawTruckHubs?.(ctx, 0, 0, t);
+    ctx.restore();
+    // No glows or CSS raster filters on the animated character.
+    ctx.save(); ctx.translate(955, 459 + lift); ctx.rotate(-.11 + .018 * Math.sin(t * 2.5));
+    const s = Hop.Sprites;
+    const drawn = reduced ? s?.draw?.(ctx, s.heroFlight, 0, 0, 0, 4.9)
+      : s?.drawFlightCape?.(ctx, s.heroFlight, t, 0, 0, 4.9);
+    if (!drawn) this.character(ctx, "HERO", 0, 0, 3.1);
+    ctx.restore();
+    // Paired surprise marks above the flailing hero.
+    for (let i = 0; i < 2; i++) {
+      ctx.save(); ctx.translate(1036 + 41*i, 84 + lift + 12*i); ctx.rotate(.19 + i*.28);
+      this.line(ctx, [[0,-17],[0,17]], "#20244a", 24);
+      this.line(ctx, [[0,-17],[0,17]], gold, 14);
+      this.circle(ctx, 0, 42, 11, "#20244a"); this.circle(ctx, 0, 42, 6, gold); ctx.restore();
+    }
+    for (const [x,y,r] of [[98,182,27],[188,87,11],[717,72,18],[1193,143,20],[1148,454,27],[378,454,15],[730,493,10],[81,328,11]]) {
+      const h = r * (1 + .14 * Math.sin(3*t + x));
+      this.polygon(ctx, [[x,y-h],[x+4,y-4],[x+h*.76,y],[x+4,y+4],[x,y+h],[x-4,y+4],[x-h*.76,y],[x-4,y-4]], paper);
+    }
+    ctx.restore();
+  },
+  footShadow(ctx, x, y, radius, depth) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(radius, depth);
+    this.circle(ctx, 0, 0, 1, "#162b4350"); ctx.restore();
+  },
   draw(ctx, g, visual) {
     const D = this.smooth ? Hop.Smooth.frame(g, visual) : null;
     const camX = D ? D.camX : g.cameraX, camY = D ? D.camY : g.cameraY, bodyX = D ? D.bx : g.body.x, bodyY = D ? D.by : g.body.y;
@@ -500,28 +847,28 @@ Hop.Graphics = {
     if (D) cam = this.camSpring(D, cam, scene); // 2026-10-15: spring-follow of the combo camera (display only)
     ctx.save();
     if (cam.w > 0) { ctx.translate(cam.ax, cam.ay); ctx.scale(cam.z, cam.z); ctx.translate(-cam.fx, -cam.fy); }
-    this.circle(ctx, 1080, 115, 49, "#fff1ad");
-    const drift = D && !D.rm ? D.time * 7 : 0; // gentle cloud drift (display clock; none in reduced motion)
-    for (let i = -1; i < 5; i++) {
-      const x = i * 380 - ((camX * 0.12 + drift) % 380), y = 115 + (i % 2) * 60;
-      this.circle(ctx, x, y, 26, "#f5fcf6"); this.circle(ctx, x + 30, y - 12, 35, "#f5fcf6"); this.circle(ctx, x + 65, y, 25, "#f5fcf6");
+    Hop.Landscape.draw(ctx, camX, camY, D?.time || 0, D?.rm || !!visual.reducedMotion);
+    if (g.state === "READY" && visual.poster) {
+      this.titleTableau(ctx, g.displayTime || 0, visual.reducedMotion);
+      ctx.restore(); ctx.restore(); // camera, shake
+      return;
     }
-    for (let i = -1; i < 5; i++) {
-      const x = i * 440 - (camX * 0.25 % 440);
-      this.polygon(ctx, [[x - 150, ground], [x + 80, ground - 155], [x + 310, ground]], "#95c99c");
-    }
-    ctx.fillStyle = "#82b973"; ctx.fillRect(0, ground, c.width, Math.max(0, c.height - ground));
-    ctx.fillStyle = "#dfc693"; ctx.fillRect(0, ground + 10, c.width, 67);
-    this.line(ctx, [[0, ground], [c.width, ground]], "#4b8855", 5);
-    const spacing = c.markerMeters * c.pixelsPerMeter;
-    const first = Math.max(0, Math.floor((camX - c.launchX) / spacing));
-    ctx.font = "bold 21px system-ui";
-    for (let i = first; sx(i * spacing) < c.width; i++) {
-      const x = sx(i * spacing);
-      this.line(ctx, [[x, ground + 13], [x, ground + 35]], "#867650", 3);
-      ctx.fillStyle = "#4f573e"; ctx.fillText(`${i * c.markerMeters} m`, x + 9, ground + 54);
+    {
+      const spacing = c.markerMeters * c.pixelsPerMeter;
+      const first = Math.max(0, Math.floor((camX - c.launchX) / spacing));
+      ctx.save(); ctx.font = "800 22px system-ui"; ctx.textAlign = "left";
+      for (let i = first; sx(i * spacing) < c.width; i++) {
+        const x = sx(i * spacing);
+        this.line(ctx, [[x, ground + 13], [x, ground + 35]], "#945e3e", 3);
+        this.polygon(ctx, [[x - 5, ground + 14], [x, ground + 9], [x + 5, ground + 14], [x, ground + 19]], "#945e3e");
+        ctx.fillStyle = "#694830"; ctx.fillText(`${i * c.markerMeters} m`, x + 9, ground + 54);
+      }
+      ctx.restore();
     }
     const prelaunch = ["READY", "AIM_ANGLE", "AIM_POWER"].includes(g.state);
+    // Enlarge only the roadside view around the feet. Keep the camera, collision origin
+    // and the dedicated cinematic framing at their original scale.
+    const readable = scene ? 1 : visual.roadScale || 1;
     const launchAge = g.phaseTime - visual.launchAt;
     // Character motion (display only): event clocks in visual.anim; poses from the pure Hop.Anim functions.
     const A = Hop.Anim, anim = A.track(g, visual), rm = !!visual.reducedMotion || !A.enabled, pose = anim.pose;
@@ -549,22 +896,37 @@ Hop.Graphics = {
       ctx.save(); ctx.globalAlpha = (object.used ? 0.35 : 1) * (actor ? Math.min(1, scene.after / scene.afterTotal) : 1);
       // Phase C: CAST sprite when loaded, else the Canvas figure (same feet point; alpha above applies).
       const ready = visual.readyTargets?.find(target => target.object === object);
+      this.footShadow(ctx, ox, ground + 2, 40, 6);
       A.cast(pose, object.type, g.phaseTime, !!ready && !object.used, A.usedAge(anim, object, g.phaseTime), rm, D && !object.used ? Hop.Smooth.near(bodyX - object.x, bodyY) : 0,
         A.specialNear(anim, object, g.phaseTime), g.state === "FLYING" ? A.overhead(bodyX - object.x, bodyY) : 0, A.seedOf(object));
-      ctx.save(); ctx.translate(ox + pose.dx, ground + pose.dy); if (pose.rot) ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.translate(-ox, -ground);
+      ctx.save(); ctx.translate(ox + pose.dx, ground + pose.dy); if (pose.rot) ctx.rotate(pose.rot); ctx.scale(pose.sx * readable, pose.sy * readable); ctx.translate(-ox, -ground);
       if (!Hop.Sprites?.drawCast?.(ctx, object.type, ox, ground, object.used ? 1 : 0, g.phaseTime, rm)) this.character(ctx, object.type, ox, ground, 1.365, object.used ? 1 : 0);
       ctx.restore();
       // Name / READY labels step aside while the combo camera is zoomed (they would be huge).
       if (cam.w > 0) ctx.globalAlpha *= 1 - cam.w;
-      ctx.textAlign = "center"; ctx.font = "bold 25px system-ui";
-      ctx.fillStyle = "#fff9e9"; ctx.fillRect(ox - 59, ground - 173, 118, 32);
-      ctx.fillStyle = this.objectColor(object.type); ctx.fillText(Hop.CAST[object.type].name, ox, ground - 148);
+      ctx.textAlign = "center"; ctx.font = "900 27px system-ui";
+      const ink = this.objectColor(object.type);
+      this.polygon(ctx, [[ox-69,ground-174],[ox+69,ground-174],[ox+63,ground-132],[ox+9,ground-132],
+        [ox,ground-123],[ox-9,ground-132],[ox-63,ground-132]], ink);
+      this.polygon(ctx, [[ox-65,ground-171],[ox+65,ground-171],[ox+60,ground-137],[ox-60,ground-137]], "#fff9e9");
+      ctx.fillStyle = ink; ctx.fillText(Hop.CAST[object.type].name, ox, ground - 144);
       if (ready) {
         ctx.font = "bold 27px system-ui";
         ctx.fillStyle = ready.label.startsWith("MERCHANT") ? "#754615" : "#674488";
         ctx.fillRect(ox - 85, ground - 211, 170, 34);
         ctx.fillStyle = "#fffdf2"; ctx.fillText(ready.label, ox, ground - 185);
       }
+      ctx.restore();
+    }
+    if (!rm && !scene && g.state === "FLYING" && g.trail.length > 2) {
+      // Follow actual samples, including abrupt turns. No extra trajectory prediction or state.
+      ctx.save();
+      ctx.beginPath();
+      for (const p of g.trail) ctx.lineTo(sx(p.x), sy(p.y) - 12);
+      ctx.globalAlpha = .58;
+      ctx.lineWidth = 9; ctx.lineCap = ctx.lineJoin = "round";
+      ctx.strokeStyle = g.effect ? "#199acc" : g.specialTrail > 0 ? "#ff9035" : "#75348e"; ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = "#fff7df"; ctx.stroke();
       ctx.restore();
     }
     g.trail.forEach((point, i) => {
@@ -574,6 +936,7 @@ Hop.Graphics = {
     const glow = this.justGlow(visual, g); // JUST afterglow (cycle 16): cyan halo over the hero trail, fading out
     if (glow > 0) { g.trail.forEach((point, i) => { const k = glow * i / g.trail.length; ctx.globalAlpha = 0.9 * k; this.circle(ctx, sx(point.x), sy(point.y), 7 + i / 3, "#22d8f5"); if (i % 3 === 0) { ctx.globalAlpha = k; this.circle(ctx, sx(point.x), sy(point.y), 2 + i / 8, "#ffffff"); } }); ctx.globalAlpha = 1; }
     const x = sx(bodyX), y = sy(bodyY);
+    if (!scene && bodyY < 230) this.footShadow(ctx, x, ground + 2, 43 - 0.11 * bodyY, 7 - .02 * bodyY);
     if (D && !D.rm && g.state === "FLYING" && !g.launchCutin && !scene) this.speedLines(ctx, x, y, g.body.vx, g.body.vy, D.time);
     if (g.tempoEnabled && !visual.reducedMotion && g.state === "FLYING" && !g.launchCutin && !scene) this.windLines(ctx, g.body.vx, g.body.vy, g.realTime || 0, cam.w > 0 ? 0 : 1);
     if (combo) this.comboBack(ctx, combo, sx, sy, ground, !!visual.reducedMotion, visual.fighterAuraGate);
@@ -611,7 +974,7 @@ Hop.Graphics = {
     else if (g.state === "FLYING" && !visual.reducedMotion && tilt > 0 && !comboHero) ctx.rotate(Math.max(-0.7, Math.min(0.7, -g.body.vy / 1200)) * tilt);
     if (!comboHero) { // spin about the body centre, squash / stretch about the feet (whole sprite, <= 8%)
       const pr = c.playerRadius, mid = pr - 52;
-      ctx.translate(pose.dx, pose.dy + mid); if (pose.rot) ctx.rotate(pose.rot); ctx.translate(0, pr - mid); ctx.scale(pose.sx, pose.sy); ctx.translate(0, -pr);
+      ctx.translate(pose.dx, pose.dy + mid); if (pose.rot) ctx.rotate(pose.rot); ctx.translate(0, pr - mid); ctx.scale(pose.sx * readable, pose.sy * readable); ctx.translate(0, -pr);
     }
     // Same foot anchor and rotation as the silhouette; physics stays untouched.
     // phaseTime shares the game's pause/hidden-tab handling (no wall-clock jump).
@@ -651,7 +1014,7 @@ Hop.Graphics = {
       // Merchant is an overlay participant, never a generated collision object.
       const mx = Math.max(90, Math.min(c.width - 100, x + 105));
       A.cast(pose, "SPECIAL_ONLY", g.phaseTime, false, Infinity, rm);
-      ctx.save(); ctx.translate(mx + pose.dx, y + 20 + pose.dy); if (pose.rot) ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy); ctx.translate(-mx, -(y + 20));
+      ctx.save(); ctx.translate(mx + pose.dx, y + 20 + pose.dy); if (pose.rot) ctx.rotate(pose.rot); ctx.scale(pose.sx * readable, pose.sy * readable); ctx.translate(-mx, -(y + 20));
       if (!Hop.Sprites?.drawCast?.(ctx, "SPECIAL_ONLY", mx, y + 20, 0, g.phaseTime, rm)) this.character(ctx, "SPECIAL_ONLY", mx, y + 20, 1.25);
       ctx.restore();
       const lift = visual.reducedMotion ? 25 : 25 + (1 - Math.min(1, g.merchantVisual.remaining / c.specialMessageDuration)) * 20;
@@ -668,8 +1031,15 @@ Hop.Graphics = {
     if (prelaunch) {
       const a = -g.angle * Math.PI / 180;
       ctx.save(); ctx.translate(x, y - 25); ctx.rotate(a);
-      this.line(ctx, [[35, 0], [145, 0], [125, -12]], "#315c78", 5); this.line(ctx, [[145, 0], [125, 12]], "#315c78", 5); ctx.restore();
-      if (g.state === "AIM_POWER") { ctx.font = "bold 38px system-ui"; ctx.fillStyle = "#9c442f"; ctx.fillText("!", x - 10, y - 95); }
+      const arrow = [[43,-6],[145,-6],[140,-20],[186,0],[140,20],[145,6],[43,6]];
+      this.line(ctx, [...arrow,arrow[0]], "#172a4e", 9);
+      this.polygon(ctx, arrow, g.state === "AIM_POWER" ? "#ffad23" : "#fff386");
+      for (let j = 0; j < 3; j++) this.circle(ctx, 199 + 22*j, 0, 5-j, "#172a4e");
+      ctx.restore();
+      if (g.state === "AIM_POWER") {
+        this.spark(ctx, x - 37, y - 115, 28, "#fff7bf");
+        ctx.font = "900 38px system-ui"; ctx.fillStyle = "#9c442f"; ctx.fillText("!", x - 43, y - 102);
+      }
     }
     if (!visual.reducedMotion && launchAge >= 0 && launchAge < 0.18) {
       ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - launchAge / 0.18)})`; ctx.fillRect(0, 0, c.width, c.height);
@@ -939,6 +1309,20 @@ Hop.Graphics = {
     }
     return out;
   },
+  // One ragged ink contour with a paper centre, behind the actors. All teeth
+  // share a path, so the flash of the collision needs just three fills.
+  comicBurst(ctx, x, y, r, color, paper) {
+    ctx.save(); ctx.translate(x, y);
+    for (const [size, fill] of [[1, "#23162b"], [0.94, color], [0.82, paper]]) {
+      ctx.beginPath();
+      for (let i = 0; i < 34; i++) {
+        const a = i * Math.PI / 17, d = size * r * (i % 2 ? 0.52 : 0.82 + i * 13 % 7 * 0.04);
+        ctx[i ? "lineTo" : "moveTo"](Math.cos(a) * d, Math.sin(a) * d * 0.77);
+      }
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    }
+    ctx.restore();
+  },
   launchCutin(ctx, g, visual) {
     const cut = g.launchCutin; if (!cut) { this.lcOutlineCache = null; return; } // label outlines: kept only while a cut-in plays
     const rm = !!visual?.reducedMotion, st = this.launchCutinStyle(cut, rm);
@@ -967,6 +1351,9 @@ Hop.Graphics = {
         // headlight = cell (+88,-73) from the pivot: put it at band (x0, 0)
         const mul = 8.5 + 1.2 * u, px = this.lcCellPx("truck") * mul, hx = 60 + u * 140, hy = 10;
         this.lcTruck(ctx, hx - 88 * px, hy + 73 * px, mul, view);
+        this.polygon(ctx, [[hx, hy], [w * 0.5, -h * 0.46], [w * 0.5, h * 0.32]], "rgba(255,249,192,0.48)");
+        this.polygon(ctx, [[hx - 130, hy], [hx - 10, hy - 9], [hx, hy - 90], [hx + 12, hy - 7],
+          [hx + 275, hy], [hx + 9, hy + 7], [hx, hy + 88], [hx - 8, hy + 8]], "#fffdf0");
         // the glow is fully transparent beyond R: only its box is filled (same pixels, fewer gradient samples)
         const R = 150 + 40 * Math.sin(t * 30), glow = ctx.createRadialGradient?.(hx, hy, 4, hx, hy, R);
         if (glow?.addColorStop) { glow.addColorStop(0, "rgba(255,255,230,0.95)"); glow.addColorStop(0.3, "rgba(255,240,150,0.55)"); glow.addColorStop(1, "rgba(255,240,150,0)"); ctx.fillStyle = glow; this.lcFillBox(ctx, hx - R - 2, hy - R - 2, 2 * R + 4, 2 * R + 4, view); }
@@ -981,16 +1368,16 @@ Hop.Graphics = {
     } else {
       const cx = W * 0.5, cy = H * 0.52, burstR = (520 + 420 * k) * (0.35 + 0.65 * st.burst);
       // (2) IMPACT: burst rays, shattering rings, sparks; (3) launch: comic flight with afterimages.
-      ctx.fillStyle = cut.tier === "MAX" ? "#ff3d1f" : "#ff7a1a"; ctx.fillRect(-40, -40, W + 80, H + 80);
-      const rays = 18 + Math.round(18 * k);
+      ctx.fillStyle = cut.tier === "MAX" ? "#ca2541" : "#e94f23"; ctx.fillRect(-40, -40, W + 80, H + 80);
+      const rays = 13 + Math.round(10 * k);
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(st.hitStop ? 0 : t * 0.6);
       for (let i = 0; i < rays; i++) {
         const a0 = (i / rays) * Math.PI * 2, a1 = a0 + Math.PI / rays;
-        ctx.fillStyle = i % 2 ? "#ffe14d" : "#fff8e0";
+        ctx.fillStyle = i % 2 ? "#ffbe39" : "#ff842d";
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a0) * burstR * 2, Math.sin(a0) * burstR * 2); ctx.lineTo(Math.cos(a1) * burstR * 2, Math.sin(a1) * burstR * 2); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
-      this.lcFocusLines(ctx, cx, cy, 300 + 80 * k, 1100, 64, "rgba(30,10,0,0.55)", t * 2);
+      this.lcFocusLines(ctx, cx, cy, 300 + 80 * k, 1100, 46, "rgba(30,10,0,0.55)", t * 2);
       // shattering rings
       for (let r = 0; r < 2 + (k > 0.5 ? 1 : 0); r++) {
         const rr = burstR * (0.35 + 0.3 * r) * (0.6 + st.burst), segs = 14;
@@ -1013,11 +1400,22 @@ Hop.Graphics = {
       if (st.beat === "impact") {
         // frozen collision tableau (hit-stop), slight push-in afterwards
         const z = st.hitStop ? 1.12 : 1.12 - 0.08 * st.u, mul = 2.6 * z;
+        this.comicBurst(ctx, cx, cy, 285 + 45 * k + st.burst * 52, "#ffce35", "#fff9cc");
         this.lcTruck(ctx, cx - 120 * z, cy + 120 * z, mul);
         this.lcHero(ctx, cx + 120 * z, cy + 90 * z, mul * 1.05);
       } else {
         // Rumiko flight: arcs up-right, spins, shrinks; afterimages trail; a twinkle where it vanishes.
         const f = st.flight, path = q => ({ x: cx + 80 + q * 620, y: cy + 100 - q * 560 + q * q * 120, s: 2.9 * (1 - 0.75 * q), r: -q * 7 });
+        // The tapered stripe follows the same parabola as the somersault.
+        if (f < 0.22) {
+          ctx.save(); ctx.globalAlpha *= 1 - this.smoother(f / 0.22);
+          this.comicBurst(ctx, cx, cy, 337 + 45 * k + f * 350, "#ffce35", "#fff9cc");
+          ctx.restore();
+        }
+        const head = path(f), tail = path(Math.max(0, f - 0.5)), mid = path(Math.max(f / 2, f - 0.25));
+        for (const [w, col] of [[48, "#612039"], [40, "#ffdc37"], [22, "#ffffec"]]) {
+          this.polygon(ctx, [[tail.x, tail.y], [mid.x - w, mid.y - w], [head.x, head.y], [mid.x + w, mid.y + w]], col);
+        }
         this.lcTruck(ctx, cx - 160 - f * 80, cy + 200 + f * 40, 2.6);
         for (let i = 5; i >= 0; i--) {
           const q = Math.max(0, f - i * 0.045), p = path(q);
@@ -1029,16 +1427,17 @@ Hop.Graphics = {
           ctx.save(); ctx.translate(p.x + 30, p.y - 20); ctx.rotate(tw * 2); ctx.fillStyle = "#fffbd0";
           this.polygon(ctx, Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.25 : r; return [Math.cos(a) * rr, Math.sin(a) * rr]; }), "#fffbd0");
           ctx.restore();
-          this.lcText(ctx, "キラーン☆", p.x - 40, p.y + 70, 36, -0.1, "#fff6a0", "#3a2000", Math.min(1, tw * 3));
+          this.lcText(ctx, "キラーン☆", Math.min(W - 128, p.x - 40), p.y + 70, 36, -0.1, "#fff6a0", "#3a2000", Math.min(1, tw * 3));
         }
       }
       // SFX + power label
-      const pop = st.sfx < 1 ? 2.2 - 1.2 * (1 - (1 - st.sfx) ** 3) : 1 + 0.03 * Math.sin(t * 40);
-      const sfxY = st.beat === "impact" ? H * 0.2 : H * 0.18 + st.flight * 20;
-      this.lcText(ctx, "ドカァァァン！！", W * 0.5, sfxY, 104 + 26 * k, -0.08, cut.tier === "MAX" ? "#ff2d55" : "#ff5a1f", "#1a0f08", pop);
+      const pop = st.sfx < 1 ? 1 + 0.13 * (1 - st.sfx) ** 3 : 1 + 0.03 * Math.sin(t * 40);
+      const fly = this.smoother(st.flight / 0.46), sfxY = H * 0.19;
+      this.lcText(ctx, "ドカァァァン！！", W * (0.5 - fly * 0.15), sfxY, 98 + 20 * k, -0.08, cut.tier === "MAX" ? "#ee2845" : "#ef481c", "#1a0f08", pop * (1 - fly * 0.22));
       if (label) this.lcText(ctx, label, W * 0.78, H * 0.84, 70 + 20 * k, -0.12, "#ffe14d", "#3a1200", st.sfx < 1 ? pop : 1 + 0.06 * Math.sin(t * 30));
-      if (cut.just) this.lcText(ctx, "JUST!", W * 0.5, H * 0.36, 88 + 20 * k, -0.1, "#7df9ff", "#062a3a", pop);
-      this.lcText(ctx, `POWER ${Math.round((cut.power ?? 1) * 100)}%`, W * 0.18, H * 0.88, 34, -0.05, "#ffffff", "#2a1408");
+      this.polygon(ctx, [[-40, 606], [400, 581], [331, 661], [-40, 681]], "#23162b");
+      if (cut.just) this.lcText(ctx, "JUST!", 152, 546, 78, -0.1, "#64faff", "#062a3a", pop);
+      this.lcText(ctx, `POWER ${Math.round((cut.power ?? 1) * 100)}%`, 178, 630, 40, -0.05, "#ffffff", "#23162b");
     }
     ctx.restore();
     if (st.flash > 0.01) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, st.flash) * st.alpha})`; ctx.fillRect(0, 0, W, H); }
@@ -1995,6 +2394,61 @@ Hop.Graphics = {
     for (let i = 0; i < 7; i++) this.circle(ctx, hero.x - back1 * 140 + Math.cos(i) * 50 * (0.5 + u), hero.y + 30 + Math.sin(i * 1.7) * 30 * (0.5 + u), 18 + 16 * u, "#5a4a70");
     ctx.restore(); return true;
   },
+  // A silhouette for each solo finale. Use the same scene clock as the actors
+  // (including hit-stop). Everything goes behind the bodies and idle smears.
+  grandEmblem(ctx, type, b, ax, feet, hero, dir) {
+    const priest = type === "STOPPER", charge = priest ? 0.58 : 0.26;
+    const enter = type === "ANGLE" ? this.smoother(b / 0.23) : this.smoother((b + charge) / charge);
+    const alpha = enter * (1 - this.smoother((b - 0.32) / 0.45));
+    if (!(alpha > 0)) return;
+    const open = this.ease((b + 0.08) / 0.36);
+    ctx.save(); ctx.globalAlpha *= alpha;
+    if (priest) {
+      // The sky turns indigo as the cleric prays. The two fans of gilt
+      // feathers open upwards when the light reverses.
+      ctx.fillStyle = "rgba(22,23,82,0.57)"; ctx.fillRect(-40, -40, Hop.CONFIG.width + 80, Hop.CONFIG.height + 80);
+      ctx.translate(ax, feet - 58);
+      for (const side of [-1, 1]) {
+        ctx.save(); ctx.scale(side, 1); ctx.rotate(0.28 - open * 0.43);
+        for (let i = 4; i >= 0; i--) {
+          const x = 111 - i * 10 + 14 * open, y = -77 + 24 * i;
+          this.polygon(ctx, [[10, 13], [35, y * 0.55 - 14], [x, y], [x - 14, y + 22], [53, y * 0.61 + 18]], "#eaac47");
+          this.polygon(ctx, [[14, 10], [37, y * 0.55 - 11], [x - 5, y + 4], [x - 17, y + 18], [53, y * 0.61 + 14]], "#fff9dc");
+        }
+        ctx.restore();
+      }
+    } else if (type === "GUARD") {
+      ctx.translate(ax, feet - 55);
+      for (let i = 0; i < 6; i++) {
+        const x = Math.cos(i * Math.PI / 3) * (73 + 17 * open), y = Math.sin(i * Math.PI / 3) * 68;
+        this.polygon(ctx, [[x, y - 29], [x + 12, y], [x, y + 29], [x - 12, y]], "#0d639a");
+        this.polygon(ctx, [[x, y - 25], [x, y + 25], [x - 10, y]], "#9cfff9");
+        this.polygon(ctx, [[x, y - 25], [x + 10, y], [x, y + 4]], "#ffffff");
+      }
+    } else if (type === "ANGLE") {
+      // A hand of cards opens like a fan behind the jester's bow.
+      ctx.translate(ax, feet - 36);
+      for (let i = -2; i <= 2; i++) {
+        ctx.save(); ctx.rotate(i * (0.19 + open * 0.41));
+        ctx.fillStyle = "#52204b"; ctx.fillRect(-19, -115, 38, 57);
+        ctx.fillStyle = "#fffdea"; ctx.fillRect(-16, -112, 32, 51);
+        this.polygon(ctx, [[0, -106], [11, -90], [0, -74], [-11, -90]], i % 2 ? "#da2256" : "#203962");
+        ctx.restore();
+      }
+    } else {
+      const dash = type === "DASH";
+      ctx.translate(hero.x, hero.y);
+      if (dash) ctx.scale(dir, 1);
+      for (let i = -2; i <= 2; i++) {
+        const y = i * 39, slope = dash ? -18 : (i % 2 ? 146 : -146);
+        const x = -400 + ((i + 2) % 3) * 50 + open * 170;
+        this.polygon(ctx, [[x, y - slope], [x + 90, y - slope - 17], [x + 500, y + slope], [x + 260, y + 14]],
+          dash ? "rgba(190,39,18,0.7)" : "rgba(50,13,91,0.69)");
+        this.polygon(ctx, [[x, y - slope], [x + 80, y - slope - 6], [x + 500, y + slope]], dash ? "#ffd049" : "#cc99ff");
+      }
+    }
+    ctx.restore();
+  },
   // Behind the hero: darkness, aura, pillar, magic circle, actor + afterimages / clones.
   grandBack(ctx, st, sx, sy, ground, reducedMotion = false, warriorGlowGate = null) {
     const c = Hop.CONFIG, T = this.GRAND[st.type], t = this.grandT(st), b = t - st.climax, h = this.grandHero(st, sx, sy), rm = st.short;
@@ -2005,6 +2459,7 @@ Hop.Graphics = {
     const tint = { DASH: "rgba(80,10,0,", STOPPER: "rgba(255,240,190,", BRAKE: "rgba(20,0,40,", ANGLE: "rgba(255,120,200,", GUARD: "rgba(0,40,70," }[st.type];
     const tk = st.type === "BRAKE" ? 0.5 * cl(t / 0.3) * (1 - cl((t - 1.4) / 0.6)) : 0.22 * cl(t / 0.3);
     if (tk > 0) { ctx.fillStyle = tint + tk + ")"; ctx.fillRect(-2000, -2000, c.width + 4000, c.height + 4000); }
+    if (!reducedMotion && !st.short && !st.skipped && st.after === null) this.grandEmblem(ctx, st.type, b, ax, afeet, h, this.grandBack1(st, sx));
     if (st.type === "BRAKE" && !st.short && !st.skipped && st.after === null) this.grandBrakeSlashes(ctx, h, t, fade);
     if (st.type === "BRAKE") {
       this.grandBrakeCross(ctx, h, b, fade);
@@ -2238,10 +2693,44 @@ Hop.Graphics = {
     }
     ctx.restore(); return true;
   },
+  // Two distinct lines of action. The witch's horizontal rush converges into
+  // a single explosion. The uppercut starts below the road and splits the sky.
+  comboFinale(ctx, st, x, y) {
+    const c = Hop.CONFIG, W = c.comboWitchTimes, F = c.comboFighterTimes;
+    const witch = st.type === "BOOST", t = st.t + (st.after || 0);
+    const at = witch ? W.blast : F.upper, b = t - at;
+    const enter = witch ? this.smoother((t - W.dash) / 0.4) : this.smoother((t - F.gone) / (F.rise - F.gone));
+    const strength = enter * (1 - this.smoother((b - 0.1) / 0.45));
+    if (!(strength > 0)) return;
+    ctx.save(); ctx.globalAlpha *= strength;
+    ctx.fillStyle = witch ? "rgba(68,16,52,0.43)" : "rgba(6,44,71,0.51)";
+    ctx.fillRect(-40, -40, c.width + 80, c.height + 80);
+    ctx.translate(x, y);
+    if (witch) {
+      for (let i = -4; i <= 4; i++) {
+        const yy = i * 34, side = i % 2 ? -1 : 1;
+        const end = side * (55 + 36 * Math.sin(i * 4 + t * 6));
+        this.polygon(ctx, [[side * 570, yy - 18], [end, yy * 0.72], [side * 570, yy + 17]], i % 2 ? "#ff864a" : "#ffca51");
+      }
+    } else {
+      const up = this.ease((t - F.rise) / (F.upper - F.rise));
+      for (let i = -5; i <= 5; i++) {
+        const xx = i * 52, apex = 48 - up * (260 + (i + 5) * 57 % 154);
+        this.polygon(ctx, [[xx - 26, 370], [xx * 0.88, apex], [xx + 26, 370]], i % 2 ? "#38dbae" : "#ccfa59");
+        this.polygon(ctx, [[xx - 7, 310], [xx * 0.88, apex + 20], [xx + 10, 310]], "#fffbe7");
+      }
+    }
+    if (b > -0.055 && b < 0.4) {
+      ctx.globalAlpha *= this.smoother((b + 0.055) / 0.08) * (1 - this.smoother((b - 0.13) / 0.27));
+      this.comicBurst(ctx, 0, 0, 95 + this.ease(b / 0.35) * 105, witch ? "#ff762b" : "#31c985", "#fff2a9");
+    }
+    ctx.restore();
+  },
   // Behind the hero: magic circle, actors, afterimages, aura / rings.
   comboBack(ctx, st, sx, sy, ground, reducedMotion = false, fighterAuraGate = null) {
     const c = Hop.CONFIG, A = this.comboActors(st), t = st.t, fade = st.after === null ? 1 : Math.max(0, 1 - st.after / st.afterTotal);
     ctx.save(); ctx.globalAlpha = fade;
+    if (!st.short && !st.skipped && !reducedMotion) this.comboFinale(ctx, st, sx(st.heroWX) + A.hero.dx, sy(st.heroY) + A.hero.dy - 25);
     if (st.type === "BOOST") {
       this.comboWitchBlastBack(ctx, st, sx, sy, reducedMotion);
       const W = c.comboWitchTimes, wx = sx(A.witch.x);
@@ -2383,9 +2872,12 @@ Hop.Graphics = {
     if (st.type === "BOOST") {
       const W = c.comboWitchTimes, wx = sx(A.witch.x);
       if (A.hits && st.after === null) {
-        if (!st.short && A.hitU !== undefined && A.hitU < 0.6) this.spark(ctx, heroX + (A.fighter.flip ? 22 : -22), heroY - 10 + ((A.hits * 37) % 30) - 15, 30 * (1 - A.hitU * 0.8), A.hits % 2 ? "#fff6b0" : "#ffd27a", A.hits);
+        if (!st.short && A.hitU !== undefined && A.hitU < 0.6) this.spark(ctx, heroX + (A.fighter.face === "left" ? 22 : -22), heroY - 10 + ((A.hits * 37) % 30) - 15, 30 * (1 - A.hitU * 0.8), A.hits % 2 ? "#fff6b0" : "#ffd27a", A.hits);
         if (!st.short) life = [0.3, W.blast, t]; const hitPop = st.short ? 1 : 1 + 0.22 * (1 - Math.min(1, (A.finish ? (t - W.rushEnd) / 0.2 : A.hitU ?? 1) * 1.6)) ** 2;
-        if (st.short || t < W.blast) label(`${A.hits} HIT${A.hits >= c.comboWitchHits ? "!!" : ""}`, heroX + 40, heroY - 60, 40 * hitPop, "#ffe55c", undefined, 80, -30);
+        if (st.short || t < W.blast) {
+          const side = wx > heroX ? -1 : 1;
+          label(`${A.hits} HIT${A.hits >= c.comboWitchHits ? "!!" : ""}`, heroX + 72 * side, heroY - 98, 40 * hitPop, "#ffe55c", undefined, 86 * side, -30);
+        }
       }
       if (!st.short && t >= 0.15 && t < W.blast && st.after === null) { // chant gauge
         const g = Math.max(0, Math.min(1, (t - 0.15) / (W.rushEnd - 0.15)));
@@ -2406,7 +2898,8 @@ Hop.Graphics = {
       const b = t + (st.after || 0) - W.blast;
       if (!st.short && b >= 0 && b < 1.0) { // big explosion at the lifted hero
         const R = 40 + 200 * this.ease(b / 0.45), a = Math.max(0, 1 - b / 0.9);
-        ctx.save(); ctx.globalAlpha = a;
+        // Let the hero's silhouette reappear before the blast has dispersed.
+        ctx.save(); ctx.globalAlpha = a * (1 - 0.62 * this.smoother(b / 0.19));
         const grad = ctx.createRadialGradient?.(heroX, heroY, 4, heroX, heroY, R);
         if (grad) { grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.35, "#ffe27a"); grad.addColorStop(0.7, "#ff7a22"); grad.addColorStop(1, "rgba(200,40,10,0)"); ctx.fillStyle = grad; }
         else ctx.fillStyle = "#ffb13b";
@@ -2417,6 +2910,11 @@ Hop.Graphics = {
       }
     } else {
       const F = c.comboFighterTimes, f = A.fighter, fx = sx(f.x);
+      if (!st.short && !st.skipped && !reducedMotion && st.after === null && t > F.buffEnd && t < F.gone + 0.12) {
+        // The hero notices the missing fighter just before the road rumbles.
+        within(F.buffEnd, F.gone + 0.12);
+        label("えっ！？", heroX, heroY - 82, 37, "#fffdf1", "#351730", 84, -32);
+      }
       within(F.arrive, F.buffEnd + 0.15); if (!st.short && t >= F.arrive && t < F.buffEnd + 0.15 && st.after === null) label("強化魔法！", sx(A.witch.x), ground - 125, 30, "#ffd6f2", undefined, 0, -30);
       within(F.buffEnd, F.gone); if (!st.short && t >= F.buffEnd && t < F.gone && st.after === null) label("溜め…！", fx, ground - 130, 30, "#fff4c0", undefined, 0, -24);
       // In the full moving scene, clear the rumble as the fighter rises into view.
@@ -2467,9 +2965,11 @@ Hop.Graphics = {
       ctx.globalAlpha *= it.alpha ?? 1;
       let [x, y] = map(it.x, it.y); y += (it.dy || 0) * k; x += (it.dx || 0) * k;
       if (it.kind === "gauge") {
-        const w = 150 * k, h = 16 * k; x = Math.max(w / 2 + 8, Math.min(c.width - w / 2 - 8, x)); y = Math.max(40 * k, Math.min(c.height - 20, y));
-        ctx.fillStyle = "rgba(40,20,60,0.78)"; ctx.fillRect(x - w / 2, y - h / 2, w, h);
-        ctx.fillStyle = it.value >= 1 ? "#ffe066" : "#ff9a3c"; ctx.fillRect(x - w / 2 + 2, y - h / 2 + 2, (w - 4) * it.value, h - 4);
+        const w = 168 * k, h = 18 * k; x = Math.max(w / 2 + 8, Math.min(c.width - w / 2 - 8, x)); y = Math.max(40 * k, Math.min(c.height - 20, y));
+        ctx.fillStyle = "#311533"; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+        ctx.fillStyle = it.value >= 1 ? "#fff789" : "#ffab30"; ctx.fillRect(x - w / 2 + 3, y - h / 2 + 3, (w - 6) * it.value, h - 6);
+        ctx.strokeStyle = "#fff4d6"; ctx.lineWidth = 2;
+        ctx.strokeRect?.(x - w / 2, y - h / 2, w, h);
         ctx.restore(); continue;
       }
       let size = Math.round(it.size * k * (it.scale ?? 1));
@@ -2478,7 +2978,13 @@ Hop.Graphics = {
       if (measured > maxW) { size = Math.floor(size * maxW / measured); ctx.font = `italic 900 ${size}px system-ui`; }
       ctx.lineWidth = Math.max(4, size / 7); ctx.strokeStyle = it.stroke; ctx.lineJoin = "round";
       const half = measured > 0 ? Math.min(measured, maxW) / 2 + ctx.lineWidth / 2 : size * it.text.length * 0.36;
-      x = Math.max(half + 10, Math.min(c.width - half - 10, x)); y = Math.max(size + 8, Math.min(c.height - 16, y));
+      x = Math.max(half + 36, Math.min(c.width - half - 36, x)); y = Math.max(size + 8, Math.min(c.height - 16, y));
+      const count = it.text.includes(" HIT");
+      if (count || it.text.endsWith("!!") || it.text.endsWith("！！")) {
+        const l = x - half, r = x + half;
+        this.polygon(ctx, [[l - 28, y + 9], [l - 10, y - size * 0.72], [r + 33, y - size * 0.86], [r + 13, y + 7]], count ? "#3b2357" : "rgba(22,17,38,0.79)");
+        this.polygon(ctx, [[l - 19, y + 13], [r + 19, y + 8], [r + 10, y + 15], [l, y + 18]], it.color);
+      }
       ctx.strokeText(it.text, x, y); ctx.fillStyle = it.color; ctx.fillText(it.text, x, y);
       ctx.restore();
     }
@@ -2644,6 +3150,10 @@ Hop.Graphics = {
   },
   tempoOverlay(ctx, g, visual, heroX, heroY) {
     const c = Hop.CONFIG, rm = !!visual?.reducedMotion, now = g.realTime || 0;
+    // A long DOWN meter occupies most of the left half on phones. Use the free
+    // corner, or the strip below the HUD when the merchant / skip badge is up.
+    const compact = visual?.compact, corner = compact && !g.merchant && !(g.timeScale > 1.05);
+    const mileX = c.width * (corner ? 0.74 : 0.5), mileY = compact ? (corner ? 63 : 244) : 110;
     for (const f of visual?.fx || []) {
       const a = now - f.at, life = f.kind === "CHAIN" || f.kind === "MILESTONE" || f.kind === "JUST" ? 0.9 : 1.5;
       if (a < 0 || a > life) continue;
@@ -2653,10 +3163,11 @@ Hop.Graphics = {
         const x = Math.max(120, Math.min(c.width - 120, heroX + 40)), y = Math.max(90, heroY - 120) - (rm ? 0 : a * 30);
         this.tempoText(ctx, `${f.n}HIT!`, x, y, 44 + 5 * n, hue, sc, fade, rm ? 0 : -0.08);
       } else if (f.kind === "MILESTONE") {
-        this.tempoText(ctx, `${f.meters} m`, c.width / 2, 92 - (rm ? 0 : a * 12), 40, "#ffffff", sc * 0.95, fade);
+        if (visual.fx.some(other => other.kind === "MILESTONE_BIG" && now - other.at < 1.5)) continue;
+        this.tempoText(ctx, `${f.meters} m`, mileX, (compact ? mileY : 92) - (rm ? 0 : a * 12), compact ? 48 : 40, "#ffffff", sc * 0.95, fade);
       } else if (f.kind === "MILESTONE_BIG") {
-        if (!rm && a < 0.5) { ctx.save(); ctx.globalAlpha = 0.6 * (1 - a / 0.5); ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(c.width / 2, 110, 40 + a * 360, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-        this.tempoText(ctx, `${f.meters} m!!`, c.width / 2, 110, 74, "#ffe066", sc, fade, rm ? 0 : -0.04);
+        if (!rm && a < 0.5) { ctx.save(); ctx.globalAlpha = 0.6 * (1 - a / 0.5); ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(mileX, mileY, 40 + a * 360, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+        this.tempoText(ctx, `${f.meters} m!!`, mileX, mileY, compact ? 60 : 74, "#ffe066", compact ? Math.min(1.18, sc) : sc, fade, rm ? 0 : -0.04);
       } else if (f.kind === "JUST") { // near the hero (effect area), same pop as CHAIN
         const x = Math.max(120, Math.min(c.width - 120, heroX)), y = Math.max(90, heroY - 90) - (rm ? 0 : a * 30);
         this.tempoText(ctx, "JUST!", x, y, 60, "#7df9ff", sc, fade, rm ? 0 : -0.08);

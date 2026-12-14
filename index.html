@@ -9,7 +9,7 @@
   <meta property="og:description" content="トラックで勇者をひとっ飛び！1タップで仲間とSPECIALを狙い、飛距離に挑戦する軽量ブラウザゲーム。">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
-  <meta name="theme-color" content="#285745">
+  <meta name="theme-color" content="#101d38">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/config.js"></script>
@@ -25,7 +25,18 @@
 </head>
 <body>
   <main>
-    <header><div><div class="brand">異世界Truck Crash!!</div><p class="subtitle">トラックでひとっ飛び、仲間の力でどこまでも。</p></div><div class="header-meta"><span class="edition">公開版 v0.2 · HOP / DISTANCE</span><button id="se-toggle" type="button" aria-pressed="false" aria-label="音声・効果音のミュート">音声・SE ON</button><strong id="best-summary">BEST 0.0 m</strong></div></header>
+    <header>
+      <div class="brand"><svg width="42" viewBox="0 0 54 40" aria-hidden="true">
+        <path fill="#ffbd32" d="M7 6h30l-5 21H2l1-4h12l1-3H6l1-4h13l1-3H1l1-3h4zM39 12h8l6 9-2 6H35z"/>
+        <path fill="#fffcdf" d="M41 15h5l4 6H39zM23 3h8l-5 7h6L20 23l3-9h-5z"/>
+        <g fill="#fff6ce" stroke="#11213d" stroke-width="3"><circle cx="16" cy="29" r="6"/><circle cx="41" cy="29" r="6"/></g>
+      </svg>異世界Truck Crash!!</div>
+      <div class="header-meta">
+        <span class="edition">公開版 v0.2</span>
+        <button id="se-toggle" type="button" aria-pressed="false" aria-label="音声・効果音のミュート">音声・SE ON</button>
+        <strong id="best-summary">BEST 0.0 m</strong>
+      </div>
+    </header>
     <section class="readouts" aria-label="フライトデータ">
       <div><span>STATE / 状態</span><strong id="state">READY</strong></div>
       <div><span>ANGLE / 発射角</span><strong id="angle">—</strong></div>
@@ -51,11 +62,43 @@
       <canvas id="canvas" width="1280" height="720" aria-label="勇者が草原の街道を飛ぶゲーム。画面タップ、左クリック、またはSpace / Enterキーだけで操作できます。"></canvas>
       <div id="aim-display" class="aim-display" hidden><strong id="aim-title"></strong><div class="aim-track"><div id="aim-fill"></div><div id="aim-just" class="aim-just" hidden></div></div></div>
       <div class="overlay" id="overlay">
+        <svg id="title-art" width="0" viewBox="0 0 760 442" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="chrome" x2="0" y2="1">
+              <stop stop-color="#fff"/><stop offset=".52" stop-color="#fffde5"/><stop offset=".53" stop-color="#a2eaff"/><stop offset="1" stop-color="#50baff"/>
+            </linearGradient>
+            <linearGradient id="blaze" x2="0" y2="1">
+              <stop stop-color="#fff787"/><stop offset=".47" stop-color="#ffdb27"/><stop offset=".48" stop-color="#ffad16"/><stop offset="1" stop-color="#ff661f"/>
+            </linearGradient>
+          </defs>
+          <g stroke-linejoin="round" stroke="#102049" paint-order="stroke fill" stroke-width="17" transform="translate(14 16) rotate(-6 370 210)">
+            <path fill="#ffb42a" stroke-width="9" d="M184 58 62 44l25 26 95 8-82 1 24 19 75-5zm331 0 122-14-25 26-95 8 82 1-24 19-75-5z"/>
+            <path fill="#184b86" d="M155 40 264 28l74-24 75 24 130 12-28 68H180z"/>
+            <g fill="#fff0a5" stroke-width="5"><path d="m201 45 7 14 16 3-12 11 3 16-14-8-15 8 3-16-11-11 16-3zm296 0 7 14 16 3-12 11 3 16-14-8-15 8 3-16-11-11 16-3z"/></g>
+            <text x="349" y="92" text-anchor="middle" font-size="78" letter-spacing="6" fill="#fffdf0" font-weight="1000" stroke-width="10">異世界</text>
+            <g transform="translate(113 113) skewX(-12)" stroke-width="20" fill-rule="evenodd">
+              <!-- Hand-lettered display paths keep both lines at the same size on every device. -->
+              <path fill="url(#chrome)" d="M0 0h101v33H68v94H32V33H0z
+                M108 0h83l18 18v50l-17 14 22 45h-40l-18-41h-11v41h-37zm37 30v28h25l4-4V34l-4-4z
+                M220 0h37v90l5 5h20l5-5V0h37v108l-19 19h-66l-19-19z
+                M354 0h64l18 18v29h-36V36l-5-5h-18l-5 5v54l5 5h18l5-5V78h36v30l-18 19h-64l-19-19V19z
+                M447 0h37v47l31-47h42l-46 61 46 66h-45l-28-48v48h-37z"/>
+            </g>
+            <g transform="translate(45 248) skewX(-12)" stroke-width="21" fill-rule="evenodd">
+              <path fill="url(#blaze)" d="M24 0h74l21 21v33H77V42l-6-6H48l-6 6v65l6 6h23l6-6V92h42v36l-21 21H24L0 126V24z
+                M131 0h96l21 21v59l-18 16 25 53h-47l-21-48h-14v48h-42zm42 36v32h28l6-6V42l-6-6z
+                M293 0h61l35 149h-44l-5-26h-36l-6 26h-43zm30 35-12 55h23z
+                M413 0h74l21 21v24h-42l-1-6-5-5h-23l-4 4v12l5 4 50 10 20 19v45l-21 21h-76l-21-21v-25h41l1 7 5 5h24l5-5V99l-4-4-52-11-19-18V21z
+                M521 0h42v55h31V0h42v149h-42V92h-31v57h-42z"/>
+              <path fill="#fff695" stroke-width="15" d="M649 0h40l-7 99h-28zm2 113h34v36h-34zm48-113h40l-7 99h-28zm2 113h34v36h-34z"/>
+            </g>
+          </g>
+        </svg>
         <p class="eyebrow" id="overlay-label">ONE LAUNCH. HOW FAR?</p>
-        <h1 id="overlay-title">勇者、空の旅へ！</h1>
+        <h1 id="overlay-title">異世界Truck Crash!!</h1>
         <p id="overlay-detail">角度とパワーを決めて、飛距離に挑戦。</p>
         <p id="overlay-next" class="overlay-next" hidden></p>
-        <p id="overlay-prompt">画面をタップ / クリック / Space</p>
+        <p id="overlay-prompt">タップでスタート</p>
         <div id="result-rank" class="rank-stamp" aria-label="ランク" hidden></div>
       </div>
       <div class="flight-tag" id="flight-tag" hidden>IN FLIGHT</div>
@@ -76,6 +119,14 @@
     <div id="debug-menu" class="debug-menu" role="dialog" aria-modal="true" aria-labelledby="debug-menu-title" hidden></div>
     <div id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <footer><p id="hint">画面をタップ / クリック / Space</p></footer>
+    <ol class="quick-guide" aria-label="遊び方">
+      <li><svg width="32" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 39h38M8 36l25-25m-13 1 14-2-1 14M24 36q0-6-5-10"/><circle cx="8" cy="36" r="4"/></svg>
+        <div><b>角度とパワー</b><span>順番にタップして発射！</span></div></li>
+      <li><svg width="32" viewBox="0 0 48 48" aria-hidden="true"><path d="M6 19 16 8l10 11M16 9v29m7-10 10 11 10-11m-10 9V9"/></svg>
+        <div><b>空中でタップ</b><span>上昇中は急降下、下降中は上昇</span></div></li>
+      <li><svg width="32" viewBox="0 0 48 48" aria-hidden="true"><path d="M29 3 8 28h13l-3 17 22-26H26z"/></svg>
+        <div><b>SPECIAL!</b><span>合図が出たら1秒以内にタップ</span></div></li>
+    </ol>
     <p class="final-line">FINAL / 最終飛距離 <strong id="final">—</strong></p>
     <p class="history" id="history">CONTACT / —</p>
     <section id="result-stats" class="result-stats" hidden aria-label="今回の記録と自己ベスト">

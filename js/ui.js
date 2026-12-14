@@ -4,6 +4,7 @@ Hop.UI = class {
     this.game = game; this.canvas = canvas; this.ctx = canvas.getContext("2d");
     this.fields = Object.fromEntries(["state", "angle", "power", "distance", "height", "speed", "final", "hint", "up-status", "down-status", "contact-status"].map(id => [id, document.getElementById(id)]));
     this.overlay = document.getElementById("overlay");
+    this.page = this.overlay.closest?.("main");
     this.lastState = null;
     this.notices = { special: null, message: null, charge: 1, guard: false };
     const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -11,6 +12,8 @@ Hop.UI = class {
     // Follow live OS changes; older Safari (< 14) only has the legacy addListener (2026-10-17 cycle 23).
     const follow = event => { this.visual.reducedMotion = event.matches; };
     if (motion?.addEventListener) motion.addEventListener("change", follow); else motion?.addListener?.(follow);
+    // A standalone canvas (e.g. sprite previews) still uses the normal idle pose.
+    this.visual.poster = !!this.page?.querySelector?.("#title-art");
     this.initBacking();
   }
   // Display-only: the canvas backing store follows its CSS width x devicePixelRatio (clamped to
@@ -25,6 +28,9 @@ Hop.UI = class {
   }
   resizeBacking() {
     const size = Hop.UI.backingSize(this.canvas.clientWidth, window.devicePixelRatio);
+    const width = this.canvas.clientWidth;
+    this.visual.compact = width > 0 && width <= 600;
+    this.visual.roadScale = width > 0 ? (this.visual.compact ? 1.13 : 1.07) : 1;
     if (this.canvas.width !== size.width || this.canvas.height !== size.height) { this.canvas.width = size.width; this.canvas.height = size.height; }
     this.backing = size; this.backingDpr = window.devicePixelRatio;
     return size;
@@ -254,6 +260,11 @@ Hop.UI = class {
     }
     const success = this.successPanel;
     const specialPanel = document.getElementById("special-panel");
+    if (specialPanel.dataset) {
+      const kind = g.special ? (g.special.merchantType ? "merchant" : g.special.type) :
+        g.specialMessage?.label === "SPECIAL MISS" ? "miss" : "success";
+      if (specialPanel.dataset.kind !== kind) specialPanel.dataset.kind = kind;
+    }
     specialPanel.className = g.special ? "special-panel" : "special-panel resolved";
     specialPanel.hidden = !g.special && success ? success.waiting
       : (g.state !== s.FLYING && !(g.state === s.RESULT && g.specialMessage?.label === "SPECIAL MISS" && Date.now() < this.messageUntil)) || (!g.special && !g.specialMessage);
@@ -261,8 +272,11 @@ Hop.UI = class {
     document.getElementById("special-detail").textContent = g.special ? (g.special.merchantType ? `商人 Type ${g.special.merchantType} / ${c.merchantNames[g.special.merchantType]}` : `${Hop.CAST[g.special.type].name} / ${c.specials[g.special.type].name}`) + " · タップ / クリック" : success ? success.detail : Hop.UI.specialMessageDetail(g.specialMessage);
     document.getElementById("special-track").hidden = !g.special;
     document.getElementById("special-fill").style.width = `${g.special ? 100 * g.special.remaining / c.specialWindow : 0}%`;
-    const sn = t => c.specials[t].name;
-    document.getElementById("special-rules").textContent = `受付 ${c.specialWindow}秒。BOOST→BOUNCE隣接でBOOST SPECIAL（${sn("BOOST")}）、BOUNCE→BOOST隣接でBOUNCE SPECIAL（${sn("BOUNCE")}）。隣接は未使用キャラのx順。DASH後、BOOST・BOUNCE・STOPPERに触れず再DASHでDASH SPECIAL（${sn("DASH")}）。BOOST・BOUNCE・DASH後、地面バウンド・GUARD接触なしでSTOPPER SPECIAL（${sn("STOPPER")}）。BRAKE（${sn("BRAKE")}）：AERIAL DOWN成功後、地面・他キャラ・UPなしで接触。ANGLE（${sn("ANGLE")}）：接触時10%抽選。GUARD（${sn("GUARD")}）：通常GUARDを持って再GUARD。ごくまれに謎の商人が現れる…？`;
+    if (!this.rulesShown) {
+      this.rulesShown = true;
+      const sn = t => c.specials[t].name;
+      document.getElementById("special-rules").textContent = `受付 ${c.specialWindow}秒。BOOST→BOUNCE隣接でBOOST SPECIAL（${sn("BOOST")}）、BOUNCE→BOOST隣接でBOUNCE SPECIAL（${sn("BOUNCE")}）。隣接は未使用キャラのx順。DASH後、BOOST・BOUNCE・STOPPERに触れず再DASHでDASH SPECIAL（${sn("DASH")}）。準備なしでも接触時に${Math.round(c.dashSpecialChance * 100)}%の抽選。BOOST・BOUNCE・DASH後、地面バウンド・GUARD接触なしでSTOPPER SPECIAL（${sn("STOPPER")}）。BRAKE（${sn("BRAKE")}）：AERIAL DOWN成功後、地面・他キャラ・UPなしで接触。ANGLE（${sn("ANGLE")}）：接触時${Math.round(c.angleSpecialChance * 100)}%抽選。GUARD（${sn("GUARD")}）：通常GUARDを持って再GUARD、または先の${c.sageForesightRange}px以内に未接触の僧侶か盗賊がいる場合（聖護結界中を除く）。ごくまれに謎の商人が現れる…？`;
+    }
     const chargeText = g.downCharge >= 1 ? "READY" : `${Math.min(99, Math.floor(g.downCharge * 100 + 1e-9))}%`;
     document.getElementById("down-charge").value = g.downCharge;
     set("up-status", `AERIAL ↑ ×${g.upRemaining}`);
@@ -314,6 +328,7 @@ Hop.UI = class {
     const metMerchantNow = g.state === s.RESULT && !g.debugUsed && (g.merchantStats.attempts > 0 || g.merchantStats.successes > 0);
     this.overlay.classList?.toggle?.("merchant-met", metMerchantNow);
     this.lastState = g.state;
+    if (this.visual.poster) this.page.dataset.phase = g.state;
     const extra = document.getElementById("result-extra"), headline = document.getElementById("result-headline");
     if (extra && headline) {
       headline.textContent = g.state === s.RESULT ? Hop.UI.resultHeadline(g) : "";
@@ -329,7 +344,7 @@ Hop.UI = class {
     const label = document.getElementById("overlay-label");
     label.hidden = g.state !== s.RESULT;
     if (!label.hidden) label.textContent = "FINAL DISTANCE / 最終飛距離";
-    document.getElementById("overlay-title").textContent = g.state === s.RESULT ? `${g.finalDistance.toFixed(1)} m` : "勇者、空の旅へ！";
+    document.getElementById("overlay-title").textContent = g.state === s.RESULT ? `${g.finalDistance.toFixed(1)} m` : "異世界Truck Crash!!";
     const detail = document.getElementById("overlay-detail");
     let detailText = "";
     if (g.state === s.READY) detailText = "タップで角度、パワーの順に決めて発射。\n上昇中はタップで急降下、下降中は上昇。\nSPECIAL! が出たらタップで成功。";
@@ -342,7 +357,7 @@ Hop.UI = class {
       nextEl.innerHTML = Hop.UI.nearMissHtml(nr);
       nextEl.hidden = !nr || (g.tempoEnabled && this.rankPending);
     }
-    document.getElementById("overlay-prompt").textContent = g.state === s.RESULT ? "画面をタップ（Space）してRETRY" : "画面をタップ / クリック / Space";
+    document.getElementById("overlay-prompt").textContent = g.state === s.RESULT ? "もう一度 遊ぶ  /  RETRY" : "タップでスタート";
     document.getElementById("result-stats").hidden = g.state !== s.RESULT;
     // Portrait-phone one-line mirror of the result panel (cycle 48; shown by CSS only there): RESULT only, emptied otherwise.
     const summaryEl = document.getElementById("result-summary");

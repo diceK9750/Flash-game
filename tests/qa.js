@@ -1,10 +1,26 @@
 // Served only by the optional local test server; never loaded by index.html.
 (() => {
   const game = new Hop.Game(); game.debug = true; game.reset();
+  game.grandSpecialEnabled = true;
+  Hop.Graphics.smooth = true;
   const ui = new Hop.UI(game, document.getElementById('canvas')); Hop.bindInput(game, ui);
-  const panel = document.createElement('section'); panel.style = 'padding:10px;background:#fff6d5;font-size:13px';
+  const panel = document.createElement('section'); panel.style = 'order:-6;grid-column:1/-1;padding:8px;color:#152345;background:#fff6d5;font-size:13px';
   panel.innerHTML = '<label>QAシナリオ <select id="qa-scenario" style="max-width:100%"></select></label> <button id="qa-load">準備</button> <button id="qa-play">再生</button> <button id="qa-stopper">次の通常STOPPER</button> <button id="qa-guard">次のGUARD</button> <p>検証専用・保存対象外。準備時は時間停止。ゲーム画面タップで成功、再生して無入力ならMISS。</p><p id="qa-info" style="overflow-wrap:anywhere"></p>';
   document.querySelector('main').prepend(panel);
+  const controls = document.createElement('div');
+  controls.innerHTML = '<button type="button">+0.1秒</button> <button type="button">+0.5秒</button> <label><input type="checkbox">動きを減らす</label>';
+  panel.firstElementChild.after(controls);
+  const motion = controls.querySelector('input');
+  motion.checked = ui.visual.reducedMotion;
+  motion.onchange = () => { ui.visual.reducedMotion = motion.checked; ui.update(); ui.draw(); };
+  // Step the same fixed-time simulation, including the clocks that run while a scene freezes the flight.
+  controls.querySelectorAll('button').forEach((button, i) => {
+    button.onclick = () => {
+      paused = true; play.textContent = '再生';
+      for (let frame = 0; frame < (i ? 30 : 6); frame++) { game.update(1 / 60); ui.update(); }
+      ui.draw();
+    };
+  });
   const select = document.getElementById('qa-scenario'), play = document.getElementById('qa-play');
   const scenarios = [
     ...Object.keys(Hop.CONFIG.objectWeights).map(t => '通常 ' + t),
@@ -27,8 +43,10 @@
     if (game.body.stopped) game.update(Hop.CONFIG.physicsStep);
   }
   function prepare() {
-    paused = true; play.textContent = '再生'; game.reset(); game.state = Hop.STATES.FLYING;
-    ui.visual.oneShot = null; // display-only one-shot from the previous scenario
+    paused = true; play.textContent = '再生'; game.reset();
+    // Pass through READY just like a fresh run, clearing any previous combo, portrait and coin effects.
+    ui.update(); ui.draw();
+    game.state = Hop.STATES.FLYING;
     game.random = () => 0.9;
     const name = select.value, type = name.split(' ')[1];
     if (originalSprite) Hop.Sprites.heroFlight = originalSprite;
@@ -76,6 +94,9 @@
       if (name === 'GUARD SPECIAL防御') { game.guardSpecial = { active: true, remaining: 7.4 }; contact('STOPPER'); }
       if (name === 'C中タイマー停止') { game.guardSpecial = { active: true, remaining: 7.4 }; game.acquireMerchant('C'); }
     }
+    // A paused scenario has no previous physics step. Seed interpolation from the new position.
+    game.renderPrevX = game.body.x; game.renderPrevY = game.body.y;
+    Hop.Smooth.cache.delete(ui.visual);
     ui.update(); ui.draw();
   }
   document.getElementById('qa-load').onclick = prepare;
