@@ -651,7 +651,7 @@ Hop.Graphics = {
   },
   // Merchant SPECIAL flourish (2026-10-16, display only; never mutates game): gold coin burst + sparkles and a big
   // skill-name pop, timed on the real-time clock from the merchant cut-in's start and lasting merchantFlourishDuration
-  // (longer than the cut-in). Effects / text only (no characters, no UI motion); reduced motion = a still name plate.
+  // (longer than the cut-in). Reduced motion keeps just the still name plate.
   merchantFlourish(ctx, g, visual) {
     if (!visual) return;
     const c = Hop.CONFIG, cut = g.specialCutin, now = g.realTime || 0, rm = !!visual.reducedMotion;
@@ -693,7 +693,11 @@ Hop.Graphics = {
       // Gold ring shockwave at the start.
       if (a < 0.6) { ctx.globalAlpha = 0.7 * (1 - a / 0.6); ctx.strokeStyle = "#ffd447"; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(cx, cy, 60 + a * 900, 0, Math.PI * 2); ctx.stroke(); }
     }
-    if (!rm) { ctx.globalAlpha = fade; Hop.Comedy.purchase(ctx,fx.type,a); }
+    if (!rm) {
+      ctx.globalAlpha = fade;
+      Hop.Comedy.purchase(ctx,fx.type,a);
+      Hop.HeroAct?.aside(ctx,fx.type,a);
+    }
     // One name above the coins. As the band exits it moves to the upper
     // third, leaving the playfield and the SUCCESS panel visible below.
     const na = a - (c.specialCutinImpact + c.specialCutinWipe);
@@ -770,7 +774,7 @@ Hop.Graphics = {
     // Leave room for the raised hands when the visual spring trails a
     // fast ascent. Shift the whole world together, never the player's feet.
     const ground = Hop.HeroAct?.sheet(ctx) && g.state === "FLYING"
-      ? Math.max(c.groundY + camY, bodyY + 154) : c.groundY + camY;
+      ? Math.max(c.groundY + camY, bodyY + (visual.compact ? 213 : 184)) : c.groundY + camY;
     const sx = x => c.launchX + x - camX;
     const sy = y => ground - c.playerRadius - y;
     // Combo scene (display only): one state per frame; screen shake wraps the world, not the cut-in.
@@ -976,7 +980,7 @@ Hop.Graphics = {
     for (let k = ghosts || comboSmear ? 2 : 0; k >= 0; k--) {
     const gp = k && !comboSmear ? g.trail[g.trail.length - 1 - k * 4] : null, hg = k && comboSmear ? heroGhost(k) : null;
     if (k && !gp && !hg) continue;
-    ctx.save(); if (k) { ctx.globalAlpha = k === 1 ? 0.3 : 0.15; if (gp) ctx.translate(sx(gp.x) - x, sy(gp.y) - y); else ctx.translate(hg[0], hg[1]); }
+    ctx.save(); if (k) { ctx.globalAlpha = k === 1 ? 0.20 : 0.09; if (gp) ctx.translate(sx(gp.x) - x, sy(gp.y) - y); else ctx.translate(hg[0], hg[1]); }
     ctx.translate(x + (comboHero?.dx || 0) + (grand ? sceneHero.dx : 0), y + (comboHero?.dy || 0) + (grand ? sceneHero.dy : 0));
     if (sceneHero?.rot) { const mid = c.playerRadius - 52; ctx.translate(0, mid); ctx.rotate(sceneHero.rot); ctx.translate(0, -mid); }
     // GROUND_BOUNCE plays upright (tilt weight 0) and the tilt eases back afterwards.
@@ -1071,7 +1075,11 @@ Hop.Graphics = {
     ctx.restore(); // screen shake
     // cycle 35: the black (inverted) impact frame stays black; the scene flash resumes on the white frame after it
     const sakA = scene && !visual?.reducedMotion ? this.sakugaImpactAge(scene) : null;
-    if (impact.flash > 0 && !(sakA !== null && sakA < 0.035)) { ctx.fillStyle = `rgba(255,255,250,${impact.flash})`; ctx.fillRect(0, 0, c.width, c.height); }
+    if (impact.flash > 0 && !(sakA !== null && sakA < 0.035)) {
+      // Preserve the single impact frame, soften the wash over the follow-through.
+      ctx.fillStyle = `rgba(255,255,250,${sakA === null ? Math.min(.38,impact.flash) : impact.flash})`;
+      ctx.fillRect(0, 0, c.width, c.height);
+    }
     // cycle 40: key-pose readout. Right after the climax the white flash + bursts washed the SPECIAL's character out for
     // ~0.25 s; she is drawn once more (same placement / pose, partial alpha) above them, so the effects stay as loud
     // around her but the pose reads. Never on the black / white impact frames, the short version or reduced motion.

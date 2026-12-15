@@ -67,20 +67,8 @@ Hop.HeroAct = {
       ["leg",75,159,10,[37,132,72,142,82,173,33,229,0,229]],
       ["tail",78,81,15,[0,0,77,0,101,77,70,106,0,141]]
     ],
-    run: [
-      ["arm",81,80,10,[54,58,95,60,91,88,68,123,39,116]],
-      ["hand",177,73,7,[169,69,157,29,203,29,210,71,190,82]],
-      ["leg",85,182,9,[2,156,101,162,105,187,42,227,4,227]],
-      ["boot",173,158,10,[137,158,175,142,210,139,179,226,131,226]],
-      ["tail",54,82,13,[0,0,72,0,67,60,54,109,23,142,0,139]]
-    ],
-    wind: [
-      ["arm",106,65,8,[44,4,118,0,90,30,114,55,109,81,75,66]],
-      ["hand",162,74,8,[149,69,167,23,219,25,208,66,168,83]],
-      ["leg",109,166,10,[39,169,94,141,120,161,81,229,34,229]],
-      ["boot",181,175,9,[155,177,192,158,228,187,228,243,157,243]],
-      ["tail",71,91,11,[0,13,56,16,90,85,77,110,0,184]]
-    ],
+    // Large rotations need independent, overlapping pieces (see parts).
+    run: [], wind: [],
     kick: [
       ["arm",68,70,8,[25,57,75,44,81,70,56,105,26,104]],
       ["leg",94,164,8,[34,162,110,142,108,186,40,227]],
@@ -122,26 +110,118 @@ Hop.HeroAct = {
     return img?.complete && img.naturalWidth === 1280 && img.naturalHeight === 1264 ? img : null;
   },
 
+  // Traced in local cel pixels. Cut once, at atlas resolution. The belt,
+  // scabbard and shield stay on the trunk, independent of the arm cycle.
+  parts(ctx,image) {
+    if (this.pieces?.image === image) return this.pieces;
+    const cut = (id,pivotX,pivotY,points) => {
+      const [sx,sy,w,h] = this.cells[id];
+      const xs = points.filter((_,i)=>!(i%2)), ys = points.filter((_,i)=>i%2);
+      const x = Math.min(...xs), y = Math.min(...ys);
+      const c = ctx.canvas.ownerDocument.createElement("canvas");
+      c.width = Math.max(...xs)-x; c.height = Math.max(...ys)-y;
+      const d = c.getContext("2d");
+      d.translate(-x,-y);
+      d.beginPath();
+      for (let i=0; i<points.length; i+=2) d.lineTo(points[i],points[i+1]);
+      d.closePath(); d.clip();
+      d.drawImage(image,sx,sy,w,h,0,0,w,h);
+      return {c,x:x-pivotX,y:y-pivotY};
+    };
+    this.pieces = {
+      image,
+      wind:cut("wind",0,0,[105,91,113,87,111,69,106,58,100,44,107,43,104,20,158,20,155,64,151,78,159,88,176,75,228,85,228,243,0,243,0,160,62,160,98,126,111,120,111,105]),
+      sleeve:cut("wind",112,94,[88,66,94,59,104,57,109,63,110,70,121,84,121,96,116,103,110,104,103,99,94,82]),
+      glove:cut("wind",95,65,[56,10,102,10,103,40,96,43,104,55,98,62,89,69,84,68,75,57,74,50,60,41]),
+      // Stride: the two boots pass one another at different knee heights.
+      cape:cut("wind",110,92,[0,51,73,54,89,75,115,105,115,123,102,126,75,152,0,165]),
+      shield:cut("wind",172,94,[155,91,174,74,190,89,197,120,187,154,180,152,169,142,161,121]),
+      runner:cut("run",0,0,[79,0,166,0,166,60,170,76,174,96,172,113,159,114,148,125,136,141,125,130,111,148,88,157,62,166,57,155,102,119,96,116,110,107,104,91,97,72,88,65,99,57,92,46,83,40]),
+      hem:cut("wind",139,132,[98,146,112,138,131,129,157,129,175,145,180,150,162,151,141,160,125,158,124,141,119,147]),
+      upper:cut("run",104,79,[66,78,78,67,99,66,114,70,118,85,111,94,96,89,83,90,70,91]),
+      fist:cut("run",73,84,[59,83,67,76,76,75,83,79,86,89,82,97,85,108,78,114,64,116,57,111,57,103,59,99,57,93]),
+      far:cut("run",167,85,[168,42,189,36,211,64,206,92,180,100,175,74,177,61,166,58]),
+      thigh:cut("run",129,139,[111,145,125,130,136,140,153,121,166,116,183,116,196,122,200,132,199,142,192,151,168,148,153,153,127,159,114,157,109,153]),
+      shin:cut("run",176,137,[134,185,151,164,149,158,160,145,168,136,183,132,193,143,194,154,183,174,172,188,179,214,169,227,137,227])
+    };
+    return this.pieces;
+  },
+
+  // Unwrapped shoulder rotation with follow-through at the elbow. The
+  // off-side hand starts later in the stroke and travels behind the shield.
+  wheel(t,far) {
+    const phase = (t-.92)*2*Math.PI/.56;
+    return phase + (far ? 2.19 : 0) - .19*Math.sin(phase + (far ? 1 : 0));
+  },
+
+  articulated(ctx,p,id,t) {
+    const at = (part,x,y,angle,mirror=1) => {
+      ctx.save();
+      ctx.translate(x,y); ctx.rotate(angle); ctx.scale(mirror,1);
+      ctx.drawImage(part.c,part.x,part.y);
+      ctx.restore();
+    };
+    if (id === "wind") {
+      at(p.cape,110,92,.08*Math.sin(t*12-1));
+      for (let side=1; side>=0; --side) {
+        const angle = this.wheel(t,side);
+        const bend = .25*Math.sin(angle-.85) - .16;
+        ctx.save();
+        ctx.translate(side ? 151 : 114,side ? 91 : 94);
+        ctx.rotate(angle - (side ? 1.06 : 0));
+        ctx.scale(side ? -1 : 1,1);
+        ctx.drawImage(p.sleeve.c,p.sleeve.x,p.sleeve.y);
+        at(p.glove,-17,-29,side ? -bend : bend);
+        ctx.restore();
+        if (side) ctx.drawImage(p.wind.c,p.wind.x,p.wind.y);
+      }
+      return;
+    }
+
+    const phase = (t-.62)*2*Math.PI/.39, swing = Math.cos(phase);
+    at(p.cape,109,81,.15+.11*Math.sin(phase-1.1));
+    at(p.far,166,85,.53*(1-swing));
+    at(p.shield,165,82,-.07);
+    for (let side=1; side>=0; --side) {
+      const stride = side ? -swing : swing;
+      const lift = (side ? -1 : 1)*Math.sin(phase);
+      const hip = .83-.97*stride+.13*lift;
+      const knee = .53-.53*stride+.32*lift;
+      const x = side ? 116 : 129, y = side ? 138 : 139;
+      at(p.thigh,x,y,hip);
+      at(p.shin,x+47*Math.cos(hip)+2*Math.sin(hip),y+47*Math.sin(hip)-2*Math.cos(hip),knee);
+    }
+    at(p.hem,136,116,.03*swing);
+    ctx.drawImage(p.runner.c,p.runner.x,p.runner.y);
+    const arm = -.89*(1-swing);
+    ctx.save(); ctx.translate(104,79); ctx.rotate(arm);
+    ctx.drawImage(p.upper.c,p.upper.x,p.upper.y);
+    at(p.fist,-31,5,.22*Math.sin(phase-.7)-.29*(1-swing));
+    ctx.restore();
+  },
+
   motion(id, t, speed, count) {
     const hurry = Math.min(1, speed / 1700);
     const planted = ["proud","idle","brace","sit","land"].includes(id);
     const run = id === "run" || id === "wind";
-    const hold = id === "fly" && t < .42;
-    const rate = planted ? 5 : run ? 21 : 14;
-    const clock = t*rate + hurry*1.45*Math.sin(t*2.6) + count*.63;
+    const hold = id === "fly" && t < .38;
+    const rate = planted ? 5 : run ? 17 : 14;
+    // Hold the startled drawing briefly. Only the drawing clock pauses.
+    const beat = id === "hit" && t > .045 ? Math.max(.045,t-.055) : t;
+    const clock = beat*rate + hurry*1.45*Math.sin(beat*2.6) + count*.63;
     const p = clock + .48*Math.sin(clock) + .24*Math.sin(1.57*clock);
-    const a = (planted ? .28 : run ? 1.17 : hold ? .47 : 1) * (.76+.24*hurry);
-    const recoil = (id === "hit" || id === "up" || id === "blast") ? Math.exp(-7*t) : 0;
+    const a = (planted ? .28 : run ? 1.08 : hold ? .26 : 1) * (.76+.24*hurry);
+    const recoil = (id === "hit" || id === "up" || id === "blast") ? Math.exp(-7*beat) : 0;
     const sink = id === "land" || id === "squash" ? Math.sin(Math.min(1,t/.2)*Math.PI) : 0;
     return {
-      arch: a*.072*Math.sin(p-.4) - .14*recoil,
+      arch: a*.072*Math.sin(p-.4) - .14*recoil - (hold ? .068 : 0),
       squash: .064*sink + a*.021*Math.sin(2*p+.2),
-      arm: a*(id === "wind" ? .32 : .195)*Math.sin(p),
-      hand: -a*(id === "wind" ? .29 : .18)*Math.sin(p+.68),
+      arm: a*.195*Math.sin(p),
+      hand: -a*.18*Math.sin(p+.68),
       wrist: a*.17*Math.sin(p-.98), leg: -a*.22*Math.sin(p-.37),
       ankle: a*.18*Math.sin(p-1.44), boot: a*.22*Math.sin(p+.33),
-      tail: .085*Math.sin(p-1.74) + .033*Math.sin(clock*1.41),
-      head: a*.065*Math.sin(p-.77), hair: .043*Math.sin(p-1.32)
+      tail: .096*Math.sin(p-1.86) + .034*Math.sin(clock*1.41),
+      head: a*.065*Math.sin(p-.85), hair: .046*Math.sin(p-1.48)
     };
   },
 
@@ -189,7 +269,16 @@ Hop.HeroAct = {
       nodes.push({weights,div:Math.max(1,total)/detail,dx:0,dy:0});
     }
     new Uint32Array(frame.data.buffer).set(source);
-    const rig = {image,c,d,source,frame,out:new Uint32Array(frame.data.buffer),nodes,cols,rows,pad,step};
+    // Only cells influenced by a joint can change. Leave the rest of the
+    // original pixels in the reusable frame, including the transparent pad.
+    const tiles = [];
+    for (let j=0; j<rows; j++) for (let i=0; i<cols; i++) {
+      const k=j*(cols+1)+i;
+      if (nodes[k].weights.length || nodes[k+1].weights.length ||
+          nodes[k+cols+1].weights.length || nodes[k+cols+2].weights.length) tiles.push(k);
+    }
+    const active = nodes.filter(n=>n.weights.length);
+    const rig = {image,c,d,source,frame,out:new Uint32Array(frame.data.buffer),nodes,active,cols,tiles,pad,step};
     this.cache.set(cacheKey,rig);
     return rig;
   },
@@ -197,9 +286,9 @@ Hop.HeroAct = {
   // One bounded surface per drawing. Ghosts share the same rig. Interpolate
   // the joint offsets within each grid square, never the game's coordinates.
   deform(rig,pose) {
-    const {c,d,source,frame,out,nodes,cols,rows,step} = rig;
+    const {c,d,source,frame,out,nodes,cols,tiles,step} = rig;
     const w = c.width, h = c.height;
-    for (const node of nodes) {
+    for (const node of rig.active) {
       let x=0, y=0;
       for (const bone of node.weights) {
         const angle = pose[bone[0]];
@@ -207,10 +296,9 @@ Hop.HeroAct = {
       }
       node.dx=x/node.div; node.dy=y/node.div;
     }
-    for (let j=0; j<rows; j++) for (let i=0; i<cols; i++) {
-      const k=j*(cols+1)+i, a=nodes[k], b=nodes[k+1], e=nodes[k+cols+1], f=nodes[k+cols+2];
-      const x=i*step, y=j*step;
-      if (!a.weights.length && !b.weights.length && !e.weights.length && !f.weights.length) continue;
+    for (const k of tiles) {
+      const a=nodes[k], b=nodes[k+1], e=nodes[k+cols+1], f=nodes[k+cols+2];
+      const x=(k%(cols+1))*step, y=Math.floor(k/(cols+1))*step;
       for (let v=0; v<step; v++) {
         const t=v/step, left=a.dx+(e.dx-a.dx)*t, top=a.dy+(e.dy-a.dy)*t;
         const du=1+(b.dx+(f.dx-b.dx)*t-left)/step, dv=(b.dy+(f.dy-b.dy)*t-top)/step;
@@ -233,19 +321,29 @@ Hop.HeroAct = {
       } else {
         // Supersample normal flight at ~1.5x. Keep the full artwork for close-ups.
         const detail = mul > 1.25 || h < 270 ? 1 : .5;
-        const rig = this.rig(ctx,id,image,detail), pose = this.motion(id,t,speed,count);
-        // A trailing echo may reuse a recent frame of the same drawing.
-        // The leading actor always samples the exact current clock.
-        if (!ghost || !(Math.abs(rig.last-t) < .08 && rig.count === count)) {
-          this.deform(rig,pose);
-          rig.last = t; rig.count = count;
-        }
+        const pose = this.motion(id,t,speed,count);
         ctx.save();
         try {
           ctx.translate(x,feet);
           ctx.scale(s*(1+.6*pose.squash),s*(1-pose.squash));
           ctx.translate(0,-h*.45); ctx.rotate(pose.arch); ctx.translate(0,h*.45);
           ctx.imageSmoothingEnabled = true;
+          if (id === "wind" || id === "run") {
+            ctx.translate(-cx,-cy);
+            this.articulated(ctx,this.parts(ctx,image),id,t);
+            return true;
+          }
+          const rig = this.rig(ctx,id,image,detail);
+          // Echoes use the last drawn cel. Reuse the front cel as well
+          // during hit stop, without advancing the animation or the game.
+          if (ghost && !(Math.abs(rig.last-t) < .08 && rig.count === count)) {
+            ctx.drawImage(image,sx,sy,w,h,-cx,-cy,w,h);
+            return true;
+          }
+          if (!ghost && (rig.last !== t || rig.count !== count || rig.speed !== speed)) {
+            this.deform(rig,pose);
+            rig.last = t; rig.count = count; rig.speed = speed;
+          }
           ctx.scale(1/detail,1/detail);
           ctx.drawImage(rig.c,-cx*detail-rig.pad,-cy*detail-rig.pad);
         } finally { ctx.restore(); }
@@ -273,6 +371,28 @@ Hop.HeroAct = {
   reactions: {
     BOOST:"blast", BOUNCE:"up", DASH:"kick", BRAKE:"stumble",
     ANGLE:"wind", GUARD:"proud", STOPPER:"sit"
+  },
+
+  merchantPoses: {A:"blast",B:"proud",C:"hang",D:"up"},
+
+  // Keep the response visible above the left end of the diagonal wipe.
+  // Finish before the next encounter. The inset never advances a timer.
+  aside(ctx,type,t) {
+    const id = this.merchantPoses[type];
+    if (!id || t <= .07 || t >= 1.29 || !this.sheet(ctx)) return;
+    const lift = Math.min(1,(t-.07)/.15,(1.29-t)/.18);
+    const [, , , , , ,height] = this.cells[id];
+    ctx.save();
+    ctx.translate(144,163);
+    const zoom = .66 + .28*lift + .08*Math.sin(Math.PI*lift);
+    ctx.scale(zoom,zoom);
+    ctx.globalAlpha *= lift;
+    Hop.Graphics.circle(ctx,0,3,81,"#21183e");
+    Hop.Graphics.circle(ctx,0,0,77,"#ffe187");
+    Hop.Graphics.circle(ctx,0,0,69,"#fff5ce");
+    const size = id === "blast" ? 1.31 : 1.16;
+    this.paint(ctx,id,t-.07,0,height*size*.46,size);
+    ctx.restore();
   },
 
   impact(scene) {
@@ -309,7 +429,7 @@ Hop.HeroAct = {
     if (scene && scene.after == null && !scene.short && !scene.skipped) return this.impact(scene);
     const cut = g.specialCutin;
     const merchant = cut?.merchantType || (name === "SPECIAL_REACTION" && g.merchantVisual?.type);
-    if (merchant) return ({A:"blast",B:"proud",C:"hang",D:"up"})[merchant];
+    if (merchant) return this.merchantPoses[merchant];
     if (cut?.type === "STOPPER") return "blast";
     if (cut && this.reactions[cut.type]) return this.reactions[cut.type];
     if (g.contact && ev.hitAge < .39 && ev.hitAge <= ev.landAge && ev.hitAge <= ev.effAge) {
@@ -330,22 +450,25 @@ Hop.HeroAct = {
     const fast = Math.hypot(g.body.vx,g.body.vy) > 1150;
     const beat = (t-.62) % 3.7;
     if (beat < .32) return fast ? "kick" : "run";
-    if (beat < .59) return "wind";
-    if (beat < .92) return "run";
-    if (beat < 1.25) return "hang";
-    if (beat < 1.55) return "stumble";
-    if (beat < 2.43) return "fly";
-    if (beat < 2.82) return fast ? "run" : "wind";
-    if (beat < 3.12) return "kick";
-    return "fly";
+    if (beat < .98) return "wind";
+    if (beat < 1.43) return "run";
+    if (beat < 1.72) return "hang";
+    if (beat < 2.01) return "stumble";
+    if (beat < 2.57) return "fly";
+    if (beat < 3.02) return "run";
+    if (beat < 3.28) return "kick";
+    return g.body.vy < -450 ? "down" : "fly";
   },
 
   player(ctx,layer,g,ev,scene,ghost,still) {
     if (!this.sheet(ctx)) return false;
     const t = Math.max(0,(layer.name === "IDLE" ? g.phaseTime : layer.time) - .028*ghost);
     const id = this.choose(layer.name,t,g,ev,scene,still);
-    const clock = scene?.after === null ? scene.t : g.contact ? Math.min(t,ev.hitAge) : t;
-    return this.paint(ctx,id,clock,0,Hop.CONFIG.playerRadius,1,still,
+    const recent = g.contact && ev.hitAge < .39 && ev.hitAge <= ev.landAge && ev.hitAge <= ev.effAge;
+    const clock = scene?.after === null ? scene.t : recent ? Math.min(t,ev.hitAge) : t;
+    const open = !scene && g.state === "FLYING" && !g.body.grounded && !g.special && !g.specialCutin;
+    const size = open ? (recent || layer.name !== "FLIGHT_LOOP" ? 1.08 : 1.21) : 1;
+    return this.paint(ctx,id,clock,0,Hop.CONFIG.playerRadius,size,still,
       Math.hypot(g.body.vx,g.body.vy),g.body.bounces,!!ghost);
   }
 };
