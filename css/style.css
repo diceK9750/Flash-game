@@ -223,7 +223,8 @@ small { color: #40594d; font-size: 14px; line-height: 1.6; }
   #merchant-hud { flex-wrap: wrap; white-space: normal; gap: 0 5px; }
   #merchant-hud-text { white-space: nowrap; }
   #merchant-hud-charge { flex: none; }
-  .ready-targets { top: 30px; left: 4px; max-width: calc(100% - 8px); padding: 1px 6px; font-size: 10px; line-height: 15px; }
+  /* Keep the left half of the sky clear for the rising hero. */
+  .ready-targets { top: 30px; left: auto; right: 4px; max-width: 46%; text-align: right; padding: 1px 6px; font-size: 10px; line-height: 15px; }
   .next-rank { right: 4px; bottom: 4px; padding: 1px 6px; font-size: 10px; line-height: 15px; }
   /* Phone status panel (2026-10-16 cycle 06): AERIAL / CONTACT / GUARD / DEBUG on one static row (CONTACT
      shrinks with an ellipsis only past 72px, DEBUG stays right), tighter readout cells, so the stage sits higher. */

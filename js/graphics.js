@@ -657,9 +657,13 @@ Hop.Graphics = {
     const c = Hop.CONFIG, cut = g.specialCutin, now = g.realTime || 0, rm = !!visual.reducedMotion;
     if (cut?.merchantType && visual.merchantFx?.cut !== cut) {
       const age = Math.max(0, cut.total - cut.remaining || 0);
-      visual.merchantFx = { cut, at: now - age, type: cut.merchantType, name: cut.name };
+      visual.merchantFx = { cut, body:g.body, at: now - age, type: cut.merchantType, name: cut.name };
     }
     const fx = visual.merchantFx; if (!fx) return;
+    if (fx.body !== g.body || (cut && cut !== fx.cut) || (g.special && !cut)) {
+      visual.merchantFx = null;
+      return;
+    }
     const T = c.merchantFlourishDuration, a = now - fx.at;
     if (g.state !== "FLYING" || !(a >= 0) || a >= T) { if (a >= T || g.state !== "FLYING") visual.merchantFx = null; return; }
     const fade = Math.min(1, (T - a) / 0.35), cx = c.width * 0.5, cy = c.height * 0.48;
@@ -738,8 +742,8 @@ Hop.Graphics = {
     // No glows or CSS raster filters on the animated character.
     ctx.save(); ctx.translate(955, 459 + lift); ctx.rotate(-.11 + .018 * Math.sin(t * 2.5));
     const s = Hop.Sprites;
-    const drawn = reduced ? s?.draw?.(ctx, s.heroFlight, 0, 0, 0, 4.9)
-      : s?.drawFlightCape?.(ctx, s.heroFlight, t, 0, 0, 4.9);
+    const drawn = Hop.HeroAct?.paint(ctx,"fly",t,0,9,3.1,reduced) ||
+      (reduced ? s?.draw?.(ctx, s.heroFlight, 0, 0, 0, 4.9) : s?.drawFlightCape?.(ctx, s.heroFlight, t, 0, 0, 4.9));
     if (!drawn) this.character(ctx, "HERO", 0, 0, 3.1);
     ctx.restore();
     // Paired surprise marks above the flailing hero.
@@ -762,7 +766,11 @@ Hop.Graphics = {
   draw(ctx, g, visual) {
     const D = this.smooth ? Hop.Smooth.frame(g, visual) : null;
     const camX = D ? D.camX : g.cameraX, camY = D ? D.camY : g.cameraY, bodyX = D ? D.bx : g.body.x, bodyY = D ? D.by : g.body.y;
-    const c = Hop.CONFIG, ground = c.groundY + camY;
+    const c = Hop.CONFIG;
+    // Leave room for the raised hands when the visual spring trails a
+    // fast ascent. Shift the whole world together, never the player's feet.
+    const ground = Hop.HeroAct?.sheet(ctx) && g.state === "FLYING"
+      ? Math.max(c.groundY + camY, bodyY + 154) : c.groundY + camY;
     const sx = x => c.launchX + x - camX;
     const sy = y => ground - c.playerRadius - y;
     // Combo scene (display only): one state per frame; screen shake wraps the world, not the cut-in.
@@ -986,6 +994,7 @@ Hop.Graphics = {
     // still when loaded. Else -> Canvas HERO. Feet at playerRadius; physics untouched.
     // Sprite cross-fade (display only): the previous clip's last frame fades out under the new one (~110 ms).
     const drawLayer = layer => {
+      if (Hop.HeroAct?.player(ctx,layer,g,ev,scene,k,rm)) return true;
       if (D && !k && layer.asset?.ready) {
         Hop.Smooth.noteLayer(D, layer); const f = Hop.Smooth.layerFade(D);
         if (f) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * f.alpha; Hop.Sprites.draw(ctx, f.asset, f.time, 0, c.playerRadius, f.scale); ctx.globalAlpha = a0; }
@@ -997,7 +1006,8 @@ Hop.Graphics = {
       return Hop.Sprites.draw(ctx, layer.asset, layer.time, 0, c.playerRadius, layer.scale);
     };
     const struck = comboHero?.hit || sceneHero?.hit;
-    const spriteDrawn = (struck && !rm && !scene.short && !scene.skipped &&
+    const spriteDrawn = (struck && Hop.HeroAct?.scene(ctx,scene,k,rm)) ||
+      (struck && !rm && !scene.short && !scene.skipped &&
       Hop.Comedy.launch(ctx,0,c.playerRadius,1,Math.max(0,scene.t-0.029*k))) ||
       (struck && !!Hop.Sprites?.drawHeroHit?.(ctx, 0, c.playerRadius)) || !!Hop.Sprites?.stopLayers?.(visual, g.phaseTime).some(drawLayer) ||
       ((g.state === "FLYING" || g.state === "RESULT") && !!Hop.Sprites?.heroLayers(visual, g.phaseTime, g.state).some(drawLayer)) ||
@@ -1155,6 +1165,7 @@ Hop.Graphics = {
   // view (optional): visible rect in the current coords; the still is cropped to it, the Canvas fallback clipped.
   lcHero(ctx, x, feet, mul, idle = false, view = null) {
     const S = Hop.Sprites, def = S?.definitions?.HERO?.[idle ? "IDLE" : "HIT"], asset = idle ? S?.heroIdle : S?.heroHit;
+    if (!view && Hop.HeroAct?.paint(ctx,idle ? "idle" : "hit",0,x,feet,mul,true)) return true;
     if (asset?.ready && def && S.draw(ctx, asset, 0, x, feet, def.scale * mul, view)) return true;
     ctx.save(); this.lcViewClip(ctx, view); ctx.translate(x, feet); ctx.scale(mul, mul); this.character(ctx, "HERO", 0, 0, 0.936); ctx.restore();
     return false;
@@ -1371,7 +1382,7 @@ Hop.Graphics = {
         this.lcFocusLines(ctx, 130, 0, 150, 800, 40, "rgba(255,255,255,0.45)", 0, view);
         // shocked face = HIT cell (+46,-140) from the pivot, centred in the band (uniform zoom)
         const mul = 10 + 1 * u, px = this.lcCellPx("hero") * mul;
-        this.lcHero(ctx, 130 - 46 * px, 30 + 140 * px, mul, false, view);
+        if (!Hop.HeroAct?.closeup(ctx,130,0,3.6+0.36*u)) this.lcHero(ctx, 130 - 46 * px, 30 + 140 * px, mul, false, view);
       }, () => this.lcText(ctx, "!?", 330, -60, 96, 0.12, "#ffe14d"));
       this.lcText(ctx, "ブォォォン…", W * 0.2, H * 0.52, 44, -0.07, "#ffffff", "#2a1a08", 1 + 0.05 * Math.sin(t * 20));
     } else {
@@ -3424,12 +3435,21 @@ Hop.Anim = {
       bounces: 0, landAt: -Infinity, landX: 0, landV: 0, contact: null, hitAt: -Infinity, hitDir: 1, specials: 0, specialAt: -Infinity, state: null, used: new WeakMap(), pose: {}, puff: {},
       effect: null, effAt: -Infinity, effKind: null, hitType: null, specialX: 0 });
     const t = g.phaseTime, b = g.body;
+    // A new body owns a new run, even if QA switches directly between flights.
+    if (a.body !== b || t < a.time) {
+      a.body = b; a.state = null; a.contact = a.effect = a.effKind = a.hitType = null;
+      a.hitAt = a.landAt = a.effAt = a.specialAt = -Infinity;
+    }
+    a.time = t;
     if (a.state !== g.state) {
       if (a.state === "FLYING" && g.state === "RESULT") { a.landAt = t; a.landX = b.x; a.landV = 0.6; }
       else if (g.state !== "FLYING") { a.landAt = -Infinity; a.hitAt = -Infinity; a.specialAt = -Infinity; }
       a.state = g.state; a.bounces = b.bounces; a.specials = g.specialSuccesses;
     }
     if (b.bounces > a.bounces) { const k = Hop.Graphics.landK(g.lastImpactVy ?? Math.abs(b.vy) / (Hop.CONFIG.restitution || 0.5)); a.landAt = t; a.landX = b.x; a.landV = 0.45 + 1.05 * k; a.landK = k; a.landHard = (g.lastImpactVy || 0) >= Hop.CONFIG.landImpactHard; }
+    if (b.bounces > a.bounces || b.grounded || (g.contact && g.contact !== a.contact)) {
+      a.effAt = -Infinity; a.effKind = null;
+    }
     a.bounces = b.bounces;
     if (g.contact && g.contact !== a.contact) { a.hitAt = t; a.hitDir = b.vy > 0 ? -1 : 1; }
     if (g.specialSuccesses > a.specials) { a.specialAt = t; a.specialX = b.x; }
@@ -3793,6 +3813,7 @@ Hop.Comedy = {
   },
 
   launch(ctx,x,feet,mul,age) {
+    if (Hop.HeroAct?.paint(ctx,age < 0.18 ? "hit" : "fly",age,x,feet,mul,false)) return true;
     const s = Hop.Sprites, a = s?.heroHit;
     const rig = ctx.canvas?.ownerDocument && this.parts(a,"HIT");
     if (!rig) return false;
@@ -3882,10 +3903,10 @@ Hop.Comedy = {
       age = ev.landAge;
       label = age < 0.105 ? (ev.landK > 0.5 ? "どたっ" : "むぎゅ") : (b.bounces % 2 ? "ぽよん" : "ぽてっ");
       px = landingX - 74; py = ground-81; color = "#ffdf50";
-    } else if (g.effect && ev.effAge < 0.32 && (!g.contact || ev.effAge <= ev.hitAge) && g.effect.label === "AERIAL " + ev.effKind) {
+    } else if (!b.grounded && g.effect && ev.effAge < 0.32 && ev.effAge < ev.landAge && (!g.contact || ev.effAge <= ev.hitAge) && g.effect.label === "AERIAL " + ev.effKind) {
       age = ev.effAge; shock = true;
       label = ev.effKind === "UP" ? "びよっ" : "ひぃっ"; color = "#99f8ff";
-    } else if (g.contact && ev.hitAge < 0.34) {
+    } else if (g.contact && ev.hitAge < 0.34 && ev.hitAge <= ev.landAge && !g.specialMessage) {
       age = ev.hitAge; shock = true;
       label = ({BOOST:"あちっ", BOUNCE:"うひゃ", DASH:"速っ", BRAKE:"わっ", ANGLE:"えっ", GUARD:"ほっ", STOPPER:"ピタッ"})[ev.hitType];
     } else if (b.vx > 1150 && !b.grounded) {
@@ -3943,7 +3964,7 @@ Hop.Comedy = {
     }
     const zoom = 3.6+0.7*Math.min(1,Math.max(0,(a+0.29)*8));
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(face.image,157,98,56,55,122-30*zoom,73-30*zoom,56*zoom,55*zoom);
+    if (!Hop.HeroAct?.closeup(ctx,108,68,zoom*0.48)) ctx.drawImage(face.image,157,98,56,55,122-30*zoom,73-30*zoom,56*zoom,55*zoom);
     this.sweat(ctx,53,67+9*Math.cos(22*a),0);
     G.tempoText(ctx,sound[scene.type],258,65,37,"#fff9de",1,1,-0.15);
     ctx.restore();

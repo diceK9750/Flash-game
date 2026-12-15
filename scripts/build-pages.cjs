@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
 
 const root = fs.realpathSync(path.resolve(__dirname, '..'));
-const scripts = ['config', 'physics', 'game', 'sprites', 'graphics', 'ui', 'audio', 'voice', 'input', 'main'];
+const scripts = ['config', 'physics', 'game', 'sprites', 'graphics', 'hero', 'ui', 'audio', 'voice', 'input', 'main'];
 // Explicit PNG stems, paired with their JSON metadata. tests/pages.cjs compares
 // this list with the enabled definitions so neither missing nor obsolete art ships.
 const sprites = [
@@ -108,6 +108,11 @@ function buildPages(destination) {
   for (const file of ['index.html', '.nojekyll', 'favicon.svg', 'css/style.css', ...scripts.map(name => 'js/' + name + '.js')]) {
     files.set(file, read(file));
   }
+  // Only the transparent in-game cels. Never package the design sheets.
+  const hero = 'assets/sprites/hero/hero_flight_comic_v1/hero_repertoire.png';
+  const cels = read(hero);
+  assert.equal(createHash('sha256').update(cels).digest('hex'), '86d88621c4142bdf1bfad08ef2442b8e03768bcb9935588851a349bdffeffba8');
+  files.set(hero, cels);
   for (const stem of sprites) {
     const image = 'assets/sprites/' + stem + '.png';
     const metadata = image.replace(/(?:_sheet_\d+x\d+)?\.png$/, '.json');
