@@ -11,7 +11,7 @@ Hop.Audio = {
   },
   setMuted(muted) {
     this.muted = !!muted;
-    if (this.muted) for (const node of this.active) { try { node.stop(); } catch {} }
+    if (this.muted) Hop.Score.silence();
     try { window.localStorage.setItem(this.storageKey, String(this.muted)); } catch {}
   },
   unlock() {
@@ -20,6 +20,7 @@ Hop.Audio = {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) return;
       this.context ||= new Context();
+      Hop.Score.open(this.context);
       if (this.context.state === "suspended") this.context.resume()?.catch(() => {});
     } catch { this.context = null; }
   },
@@ -227,19 +228,25 @@ Hop.Audio = {
   // Schedule a special recipe on ctx at time `at` (also used for offline WAV renders). Returns the master gain.
   // opts.pitch multiplies every frequency (tones and filters); opts.rate > 1 plays the timeline faster (repeat combos).
   render(ctx, kind, at = ctx.currentTime, opts = null) {
-    const recipe = this.specialRecipes[kind] || this.comboRecipes[kind] || this.launchRecipes[kind] || this.fxRecipes[kind];
+    const recipe = this.specialRecipes[kind] || this.comboRecipes[kind] || this.launchRecipes[kind] || this.fxRecipes[kind] || Hop.Score.cues[kind];
     const pitch = opts?.pitch > 0 ? opts.pitch : 1, rate = opts?.rate > 0 ? opts.rate : 1;
     const voices = recipe && (pitch === 1 && rate === 1 ? recipe : recipe.map(([type, t, dur, peak, a, b, c, d]) =>
       [type, t / rate, dur / rate, peak, a, b * pitch, c * pitch, type === "tone" ? d / rate : d]));
-    if (!voices) return null;
+    // Only live playback shares the game's voice budget. Independent offline
+    // renders must neither block a later track nor be stopped by the live mute.
+    const active = ctx === this.context ? this.active : null;
+    if (!voices || (active && active.size + voices.length > Hop.Score.limit)) return null;
+    const detail = !!Hop.Score.cues[kind];
+    const group = this.specialRecipes[kind] || this.comboRecipes[kind] ? "stunt" :
+      kind === "MOTOR" ? "engine" : detail ? "detail" : "fx";
     const master = ctx.createGain(), sources = [];
     master.sources = sources;
     master.gain.setValueAtTime(Math.min(1, this.specialPeakCap / this.peakSum(voices)), at); // level from the whole recipe
     // opts.from (cycle 30): resume a track part-way: only voices that start at or after `from` s are scheduled.
     const from = opts?.from > 0 ? opts.from : 0;
-    master.connect(ctx.destination);
+    master.connect(Hop.Score.output(ctx, detail ? "detail" : "fx"));
     const done = (source, nodes) => () => {
-      this.active.delete(source);
+      active?.delete(source);
       for (const node of nodes) { try { node.disconnect(); } catch {} }
       if (--open === 0) { try { master.disconnect(); } catch {} }
     };
@@ -274,8 +281,9 @@ Hop.Audio = {
       }
       gain.gain.exponentialRampToValueAtTime(0.0005, end);
       gain.connect(master);
+      source.scoreGroup = group;
       source.onended = done(source, nodes);
-      this.active.add(source); sources.push(source);
+      active?.add(source); sources.push(source);
       source.start(start); source.stop(end + 0.02);
     }
     return master;
@@ -314,7 +322,13 @@ Hop.Audio = {
     try {
       const ctx = this.context;
       if (!ctx || ctx.state !== "running") return;
-      if (this.specialRecipes[kind] || this.launchRecipes[kind] || this.fxRecipes[kind]) { this.render(ctx, kind, ctx.currentTime, opts); return; }
+      if (this.specialRecipes[kind] || this.launchRecipes[kind] || this.fxRecipes[kind]) {
+        if (this.specialRecipes[kind]) Hop.Score.stop("detail");
+        this.render(ctx, kind, ctx.currentTime, opts);
+        if (ctx === Hop.Score.ctx) Hop.Score.accent(kind);
+        return;
+      }
+      if (this.active.size + 3 > Hop.Score.limit) return;
       const notes = kind === "STOPPER" ? [[100, 0, 0.16], [520, 0.12, 0.16], [1100, 0.24, 0.28]] :
         kind === "GUARD" ? [[660, 0, 0.22], [990, 0.08, 0.25]] : [[520, 0, 0.10], [780, 0.08, 0.16]];
       for (const [frequency, delay, duration] of notes) {
@@ -323,7 +337,7 @@ Hop.Audio = {
         oscillator.frequency.setValueAtTime(frequency, start);
         gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(0.055, start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-        oscillator.connect(gain); gain.connect(ctx.destination);
+        oscillator.connect(gain); gain.connect(Hop.Score.output(ctx, "fx"));
         oscillator.onended = () => { this.active.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
         this.active.add(oscillator);
         oscillator.start(start); oscillator.stop(start + duration);
@@ -351,3 +365,274 @@ Hop.Audio.onVisibility = function (hidden) {
 try {
   document?.addEventListener?.("visibilitychange", () => Hop.Audio.onVisibility(!!document.hidden));
 } catch { /* Visibility handling is optional in constrained environments. */ }
+
+
+// Original score "街道は六拍子" and stage foley. One transport, driven by UI frames.
+// No changes to game time, animation selection, input handling or game RNG.
+Hop.Score = {
+  limit: 144,
+  // Two dotted beats per bar, 12 sixteenth slots. Bass MIDI note, chord above
+  // it, then a flute line (zero holds space). The second strain answers the first.
+  bars: [
+    [50,[66,69], [74,0,78,81,0,78, 76,0,74,69,0,0]],
+    [47,[62,66], [71,0,74,78,0,0, 78,79,78,74,0,0]],
+    [43,[59,62], [67,0,71,74,0,71, 76,0,79,78,0,76]],
+    [45,[61,64], [73,0,0,69,0,0, 0,0,69,71,73,0]],
+    [50,[66,69], [74,0,78,81,0,78, 83,0,81,78,0,0]],
+    [42,[57,61], [76,0,73,69,0,0, 73,0,76,78,0,0]],
+    [43,[59,62], [79,0,0,78,0,76, 74,0,71,76,0,74]],
+    [45,[61,64], [73,0,76,81,0,0, 69,0,0,0,73,74]],
+    [47,[62,66], [78,0,0,74,76,78, 83,0,0,81,0,78]],
+    [42,[57,61], [81,0,0,78,0,73, 76,0,73,69,0,0]],
+    [43,[59,62], [71,74,79,0,0,74, 71,74,79,0,0,81]],
+    [50,[66,69], [78,0,0,74,0,0, 69,0,0,0,0,0]],
+    [40,[55,59], [76,0,0,79,0,76, 83,0,81,79,0,76]],
+    [45,[61,64], [73,0,76,81,0,83, 85,0,0,81,0,76]],
+    [43,[59,62], [79,0,78,76,0,74, 71,0,0,76,0,73]],
+    [50,[66,69], [74,0,0,0,0,0, 0,0,69,71,73,0]]
+  ],
+  // Layered contact signatures. Durations and levels are local to each gesture.
+  cues: {
+    MOTOR: [["noise",0,.52,.052,"lowpass",170,1100,.8],["tone",0,.46,.03,"triangle",63,184,.025],
+      ["tone",.07,.16,.032,"triangle",349,392,.012],["tone",.105,.19,.024,"triangle",440,494,.012]],
+    WHEEL: [["noise",0,.14,.029,"bandpass",740,2250,.9],["tone",.027,.11,.018,"sine",490,870,.009],
+      ["noise",.26,.16,.024,"bandpass",2100,590,.9],["tone",.288,.14,.016,"sine",835,365,.008]],
+    FEET: [["tone",0,.05,.022,"triangle",510,180,.002],["tone",.096,.049,.016,"triangle",700,250,.002]],
+    AIR: [["noise",0,.39,.022,"bandpass",710,1250,.71]],
+    SKID: [["noise",0,.31,.043,"bandpass",955,260,.8],["tone",.025,.12,.016,"triangle",260,144,.005]],
+    PALM: [["noise",0,.11,.06,"lowpass",2200,460,.7],["tone",.008,.145,.048,"sine",172,54,.003]],
+    SPRING: [["tone",0,.056,.021,"triangle",190,330,.002],["tone",.108,.16,.012,"sine",1400,700,.002]],
+    PLUNGE: [["noise",.03,.24,.034,"bandpass",1440,170,.8],["tone",0,.2,.017,"triangle",440,100,.005]],
+    CAST_BOOST: [["noise",0,.32,.079,"lowpass",2500,124,.7],["tone",0,.24,.066,"sine",180,49,.003],
+      ["tone",.055,.21,.025,"triangle",370,1240,.012]],
+    CAST_BOUNCE: [["tone",0,.09,.063,"triangle",190,66,.002],["noise",0,.045,.045,"highpass",840,1500,.8],
+      ["tone",.045,.22,.043,"sine",252,1310,.005]],
+    CAST_DASH: [["tone",0,.17,.03,"triangle",1010,960,.002],["tone",0,.105,.022,"sine",2100,2070,.002],
+      ["noise",.023,.31,.063,"bandpass",3200,330,.85]],
+    CAST_BRAKE: [["noise",0,.16,.047,"bandpass",3000,230,.95],["tone",.07,.15,.023,"triangle",610,100,.006]],
+    CAST_ANGLE: [["tone",0,.1,.04,"sine",340,1160,.003],["tone",.117,.16,.032,"sine",910,210,.003]],
+    CAST_GUARD: [["tone",0,.39,.026,"sine",988,988,.012],["tone",.05,.48,.022,"sine",1481,1481,.012],
+      ["tone",.14,.26,.013,"triangle",1976,1980,.005]],
+    CAST_STOPPER: [["tone",0,.39,.048,"triangle",392,388,.002],["tone",0,.42,.021,"sine",950,949,.002],
+      ["tone",.061,.32,.023,"sine",196,130,.014]],
+    BLOCK: [["tone",0,.18,.032,"sine",1661,1661,.002],["noise",.02,.16,.024,"highpass",2400,6100,.8]]
+  },
+  // Rising potion, banked charge, clockwork, bouncing spring.
+  coins: { A:[74,78,81,86], B:[69,76,73,81], C:[83,71,83,71], D:[74,86,78,90] },
+  open(ctx) {
+    if (!ctx?.createWaveShaper || this.ctx === ctx) return;
+    try {
+      const gain = (out, level) => {
+        const bus = ctx.createGain();
+        bus.gain.value = level;
+        bus.connect(out);
+        return bus;
+      };
+      // Unity below the knee, then a continuous soft ceiling at +/-0.90.
+      const ceiling = ctx.createWaveShaper();
+      ceiling.curve = Float32Array.from({length:2049}, (_,i) => {
+        const x = i/1024 - 1;
+        return Math.abs(x) <= .65 ? x : Math.sign(x)*(.65+.25*Math.tanh((Math.abs(x)-.65)*4));
+      });
+      ceiling.connect(ctx.destination);
+      const master = gain(ceiling, .91);
+      const buses = { master, music:gain(master,.68), fx:gain(master,.94), detail:gain(master,.85), voice:gain(master,.86) };
+      const wave = values => ctx.createPeriodicWave(new Float32Array(values.length), Float32Array.from(values));
+      const reed = wave([0,1,.29,.13,.07,.027,.02]), pluck = wave([0,1,.48,.25,.16,.08,.035,.022]);
+      this.ctx = ctx;
+      this.buses = buses;
+      this.reed = reed;
+      this.pluck = pluck;
+      this.notes = new Set();
+      this.section = null;
+      this.duck = null;
+    } catch { /* Older engines keep their direct SE and voice paths. */ }
+  },
+  output(ctx, bus) {
+    return this.ctx === ctx ? this.buses[bus] : ctx.destination;
+  },
+  // Cancel even scheduled (not yet playing) sources on explicit interrupts.
+  stop(group) {
+    for (const node of Hop.Audio.active) {
+      if (group && node.scoreGroup !== group) continue;
+      try { node.stop(); node.disconnect(); } catch {}
+      Hop.Audio.active.delete(node);
+    }
+  },
+  fadeNotes(now) {
+    for (const source of this.notes || []) {
+      if (source.fading) continue;
+      source.fading = true;
+      const env = source.envelope;
+      if (env.cancelAndHoldAtTime) env.cancelAndHoldAtTime(now);
+      else env.cancelScheduledValues(now);
+      env.linearRampToValueAtTime(0,now+.032);
+      source.stop(now+.034);
+    }
+  },
+  silence() {
+    this.stop();
+    this.notes?.clear();
+    this.section = null;
+    this.duck = null;
+  },
+  // A short envelope per note. Frequencies and attacks differ by instrument.
+  note(at, midi, duration, level, instrument = "reed") {
+    const ctx = this.ctx, active = Hop.Audio.active;
+    if (!midi || this.notes.size >= 24 || active.size >= this.limit-8) return;
+    const source = ctx.createOscillator(), env = ctx.createGain();
+    if (instrument === "pluck" || instrument === "reed") source.setPeriodicWave(this[instrument]);
+    else source.type = instrument;
+    const hz = 440 * 2 ** ((midi-69)/12);
+    source.frequency.setValueAtTime(hz,at);
+    if (instrument === "sine") source.frequency.exponentialRampToValueAtTime(hz*.45,at+.075);
+    const attack = instrument === "reed" ? .017 : .004;
+    env.gain.value = 0; // A cancelled future note must never fall back to unity.
+    env.gain.setValueAtTime(0,at);
+    env.gain.linearRampToValueAtTime(level,at+attack);
+    if (instrument === "reed") env.gain.linearRampToValueAtTime(level*.65,at+duration*.58);
+    env.gain.exponentialRampToValueAtTime(.00008,at+duration);
+    env.gain.linearRampToValueAtTime(0,at+duration+.005);
+    source.connect(env); env.connect(this.buses.music);
+    source.scoreGroup = "music";
+    source.envelope = env.gain;
+    source.onended = () => {
+      active.delete(source); this.notes.delete(source);
+      source.disconnect(); env.disconnect();
+    };
+    source.start(at); source.stop(at+duration+.01);
+    this.notes.add(source); active.add(source);
+  },
+  motif(now, keys, step, level=.037) {
+    keys.forEach((key,i) => this.note(now+i*step,key,i === keys.length-1 ? .41 : step*1.86,level,"pluck"));
+  },
+  barStep(at, tick, section, drive) {
+    const bar = Math.floor(tick/12), slot = tick%12;
+    const [bass, chord, tune] = this.bars[bar];
+    const flight = section === "flight";
+    const pace = flight ? .093-.013*drive : section === "title" ? .118 : .101;
+    const answer = bar >= 8;
+    const key = tune[slot];
+    if (key) {
+      const space = tune[slot+1] ? 1 : tune[slot+2] ? 2 : 3;
+      this.note(at,key,pace*(space+.45),flight ? .042 : .036,answer || slot%3 ? "pluck" : "reed");
+    }
+    if (slot%6 === 0) {
+      this.note(at,bass+(slot ? 7 : 0),pace*4.5,.049,"triangle");
+      if (flight) this.note(at,45,.148,.027+drive*.011,"sine");
+    }
+    if (slot === 3 || slot === 9) {
+      for (const k of chord) this.note(at,k,pace*2.8,.018,"pluck");
+    }
+    if (flight && drive>.48 && slot%3 === 2) this.note(at,chord[slot%2]+12,pace*1.4,.012,"pluck");
+    if (answer && slot === 6 && bar%2) this.note(at,chord[0]+12,pace*5,.019);
+    return pace;
+  },
+  transport(section, now, speed, changed, g) {
+    if (section !== this.section) {
+      this.fadeNotes(now);
+      this.section = section;
+      this.next = now+.012;
+      this.tick = 0;
+      this.drive = 0;
+      if (changed) {
+        if (section === "aim") this.motif(this.next,[62,69,74],.058);
+        if (section === "power") this.motif(this.next,[69,73,76,81],.067);
+        if (section === "result") this.motif(now+.09,g.newRecords?.length ? [74,78,81,86,90,93] : [69,74,78,76,74],.119);
+      }
+      if (section === "aim" || section === "power") this.next += .32;
+    }
+    if (section === "result" || section === "stunt" || section === "truck" || section === "pause") return;
+    // Schedule only a short horizon. Drop stale beats on a stall, never flood the queue.
+    if (this.next<now) this.next = now+.006;
+    while (this.next < now+.145) {
+      this.drive += (Math.min(1,speed/2100)-this.drive)*.08;
+      this.next += this.barStep(this.next,this.tick,section,this.drive);
+      this.tick = (this.tick+1)%(this.bars.length*12);
+    }
+  },
+  accent(kind) {
+    if (kind === "AERIAL_RISE") this.foley("SPRING");
+    if (kind === "AERIAL_DIVE") this.foley("PLUNGE");
+    if (kind === "LAND_HARD") this.foley("PALM",1.2);
+    if (kind.startsWith("LAUNCH_IMPACT")) {
+      this.stop("engine");
+      this.foley("PALM");
+    }
+    if (kind === "NEW_RECORD") this.motif(this.ctx.currentTime+.08,[71,74,78,81,86],.083,.023);
+    if (kind === "RANK_STAMP_S" || kind === "RANK_STAMP_SS") {
+      this.motif(this.ctx.currentTime+.17,kind === "RANK_STAMP_S" ? [74,81] : [74,81,86,90],.08,.027);
+    }
+  },
+  foley(kind, pitch=1) {
+    if (Hop.Audio.active.size >= this.limit-52) return;
+    Hop.Audio.render(this.ctx,kind,this.ctx.currentTime,{pitch});
+  },
+  // Read only the event edges. Keep consuming them while muted, including expiry
+  // of a SPECIAL window, so unmute never replays a contact or launch.
+  update(g,v,paused) {
+    const audio = Hop.Audio, ctx = audio.context;
+    const state = g.state, changed = state !== this.state;
+    const cut = g.specialCutin, special = cut && cut !== this.cut;
+    const last = g.history?.[g.history.length-1];
+    const touch = last && last !== this.last && !g.special;
+    const skip = this.combo && this.combo !== g.combo && this.combo.skipped;
+    const engine = g.launchCutin && g.launchCutin !== this.truck;
+    const retry = this.state === "RESULT" && state === "AIM_ANGLE";
+    this.state = state; this.combo = g.combo; this.cut = cut; this.truck = g.launchCutin;
+    this.last = g.special ? null : last;
+    if (!ctx || this.ctx !== ctx || audio.muted) return;
+    if (retry) {
+      this.silence();
+      this.airAt = this.stepAt = 0;
+      this.ground = false;
+    }
+    if (skip) { this.stop("stunt"); this.fadeNotes(ctx.currentTime); }
+    if (ctx.state !== "running" || audio.pausedByHide) return;
+    const now = ctx.currentTime, speaking = !!Hop.Voice?.active;
+    const busy = !!(g.special || g.combo || cut || g.launchCutin);
+    const duck = speaking ? 2 : busy ? 1 : 0;
+    if (duck !== this.duck) {
+      this.duck = duck;
+      for (const [bus,value] of [["music",[.68,.44,.23][duck]],["detail",[.85,.43,.31][duck]],["fx",speaking ? .65 : .94]]) {
+        this.buses[bus].gain.setTargetAtTime(value,now,duck ? .017 : .115);
+      }
+    }
+    const speed = Math.hypot(g.body.vx,g.body.vy) || 0;
+    const section = paused ? "pause" : state === "READY" ? "title" : state === "AIM_ANGLE" ? "aim" :
+      state === "AIM_POWER" ? "power" : state === "RESULT" ? "result" :
+      g.launchCutin ? "truck" : g.combo || cut ? "stunt" : "flight";
+    this.transport(section,now,speed,changed,g);
+    if (paused) return;
+    if (engine && g.launchCutin.mode !== "reduced") this.foley("MOTOR");
+
+    if (special) {
+      this.motif(now+.048,this.coins[cut.merchantType] || [69,74,81,85,86],.077,.042);
+    } else if (touch) {
+      this.foley(last.label?.includes("GUARDED") ? "BLOCK" : "CAST_"+last.type);
+    }
+    if (section !== "flight" || busy) { this.pose = null; return; }
+    const ground = g.body.grounded;
+    if (ground && !this.ground) this.foley("SKID");
+    this.ground = ground;
+    if (ground) { this.pose = null; return; }
+    if (speed>940 && now >= (this.airAt || 0)) {
+      this.foley("AIR",Math.min(2.4,speed/1030));
+      this.airAt = now+.64;
+    }
+    // Share the sprite's flight clock and pose selector. One shot per entry,
+    // never per draw or per ghost, with the two strokes inside WHEEL itself.
+    if (v.reducedMotion || !Hop.HeroAct || !Hop.Sprites?.heroLayers) return;
+    const layer = v.oneShot ? Hop.Sprites.heroLayers(v,g.phaseTime,state)[0] : null;
+    const time = Number.isFinite(v.launchAt) ? g.phaseTime-v.launchAt : g.phaseTime;
+    const pose = (!layer || layer.name === "FLIGHT_LOOP") && (!g.contact || g.phaseTime-v.contactAt >= .39)
+      ? Hop.HeroAct.choose("FLIGHT_LOOP",time,g,{},null,false) : null;
+    if (pose !== this.pose && now >= (this.stepAt || 0)) {
+      if (pose === "wind" || pose === "run") {
+        this.foley(pose === "wind" ? "WHEEL" : "FEET");
+        this.stepAt = now+.25;
+      }
+    }
+    this.pose = pose;
+  }
+};

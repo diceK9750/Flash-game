@@ -96,7 +96,7 @@ Hop.Voice = {
       this.stopActive();
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(context.destination);
+      source.connect(Hop.Score?.output(context, "voice") || context.destination);
       source.onended = () => {
         try { source.disconnect(); } catch {}
         if (this.active === source) { this.active = null; this.activeId = null; this.activePriority = -Infinity; }

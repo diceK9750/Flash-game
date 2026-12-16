@@ -15,6 +15,10 @@ Hop.UI = class {
     // A standalone canvas (e.g. sprite previews) still uses the normal idle pose.
     this.visual.poster = !!this.page?.querySelector?.("#title-art");
     this.initBacking();
+    // Reading the rules is a gesture that leaves the player on the title screen.
+    document.querySelector?.("details.rules > summary")?.addEventListener?.("click", () => {
+      if (this.game.state === Hop.STATES.READY) Hop.Audio?.unlock?.();
+    });
   }
   // Display-only: the canvas backing store follows its CSS width x devicePixelRatio (clamped to
   // 1280..2560 wide, 16:9) so DPR2 screens are not upscaled from 1280x720. Game coordinates stay
@@ -198,6 +202,7 @@ Hop.UI = class {
     if (Hop.Sprites?.stopResultEligible?.(g)) { if (!Number.isFinite(v.stopAt)) v.stopAt = g.phaseTime; }
     else v.stopAt = null;
     if (g.contact !== this.visual.lastContact) { this.visual.lastContact = g.contact; this.visual.contactAt = g.phaseTime; }
+    try { Hop.Score?.update(g, v, this.debugMenuOpen); } catch { /* Optional audio never blocks the frame. */ }
     document.getElementById("best-summary").textContent = `BEST ${g.best.distance.toFixed(1)} m`;
     document.getElementById("aim-display").hidden = ![s.AIM_ANGLE, s.AIM_POWER].includes(g.state);
     document.getElementById("aim-title").textContent = g.state === s.AIM_ANGLE ? `角度 ${g.angle.toFixed(1)}°` : `パワー ${Math.round(g.power * 100)}%`;

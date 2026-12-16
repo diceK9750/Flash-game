@@ -2,6 +2,11 @@
 // static row (no wrap of the meta row; the version note wraps inside its own cell), SE keeps a 40px tap height.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const heading = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8').split(/\r?\n/)[0].slice(2);
+const edition = html.match(/<span class="edition">(公開版 v\d+\.\d+)<\/span>/)?.[1];
+assert(edition && heading.endsWith(edition), 'visible edition matches README');
+assert.equal(html.match(/<title>(.*?)<\/title>/)?.[1], heading, 'browser tab identifies the same release');
 const phone = [...css.matchAll(/@media \(max-width: 650px\) \{([\s\S]*?)\n\}/g)].map(m => m[1]).find(b => b.includes('Phone header'));
 assert(phone, 'phone header block');
 assert(css.indexOf('Phone header (2026') > css.lastIndexOf('.header-meta { flex-wrap: wrap; }'), 'overrides the base wrap rule');
